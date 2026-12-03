@@ -84,7 +84,7 @@ class ManifestTest {
 
     var json = manifest.toJson();
     try (var in = new ByteArrayInputStream(json.getBytes(UTF_8))) {
-      Manifest manifest2 = Manifest.fromStream(in);
+      var manifest2 = Manifest.fromStream(in);
       assertNotSame(manifest, manifest2);
       assertEquals(manifest, manifest2);
     }
