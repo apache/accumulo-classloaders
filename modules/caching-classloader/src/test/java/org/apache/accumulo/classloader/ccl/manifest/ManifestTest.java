@@ -27,10 +27,15 @@ import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
 import java.io.ByteArrayInputStream;
+import java.io.File;
+import java.io.InputStream;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.security.SecureRandom;
 import java.util.regex.Pattern;
 
+import org.apache.commons.io.IOUtils;
 import org.junit.jupiter.api.Test;
 
 class ManifestTest {
@@ -87,6 +92,38 @@ class ManifestTest {
       var manifest2 = Manifest.fromStream(in);
       assertNotSame(manifest, manifest2);
       assertEquals(manifest, manifest2);
+    }
+  }
+
+  @Test
+  void testSerializationRegression() throws Exception {
+    URL jarAOrigLocation = ManifestTest.class.getResource("/ClassLoaderTestA/TestA.jar");
+    assertNotNull(jarAOrigLocation);
+    URL jarBOrigLocation = ManifestTest.class.getResource("/ClassLoaderTestB/TestB.jar");
+    assertNotNull(jarBOrigLocation);
+    URL jarCOrigLocation = ManifestTest.class.getResource("/ClassLoaderTestC/TestC.jar");
+    assertNotNull(jarCOrigLocation);
+    URL jarDOrigLocation = ManifestTest.class.getResource("/ClassLoaderTestD/TestD.jar");
+    assertNotNull(jarDOrigLocation);
+    URL jarEOrigLocation = ManifestTest.class.getResource("/ClassLoaderTestE/TestE.jar");
+    assertNotNull(jarEOrigLocation);
+
+    var manifest = Manifest.create(null, 27, "SHA-512", jarAOrigLocation, jarBOrigLocation,
+        jarCOrigLocation, jarDOrigLocation, jarEOrigLocation);
+    assertEquals(null, manifest.getComment());
+    assertEquals(27, manifest.getMonitorIntervalSeconds());
+    assertEquals("SHA-512", manifest.getChecksumAlgorithm());
+    assertNotNull(manifest.getChecksum());
+    assertEquals(5, manifest.getResources().size());
+
+    // The generated manifest will contain paths that are specific to where this
+    // build is run. Let's normalize the locations.
+    File jarEFile = Path.of(jarEOrigLocation.toURI()).toFile();
+    String location = jarEFile.getParentFile().getParentFile().toURI().toURL().toString();
+    String m = manifest.toJson().replace(location.substring(0, location.length() - 1), "");
+    try (InputStream is = ManifestTest.class.getResourceAsStream("/sample-manifest-1.0.0.json")) {
+      String orig = IOUtils.toString(is, StandardCharsets.UTF_8);
+      assertEquals(orig, m);
     }
   }
 

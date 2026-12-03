@@ -1,0 +1,30 @@
+{
+  "monitorIntervalSeconds": 27,
+  "resources": [
+    {
+      "location": "/ClassLoaderTestA/TestA.jar",
+      "algorithm": "SHA-512",
+      "checksum": "54c100d3b4e32b4d050411aadb57f5b3da02da1501c57cc32ab7c32e43ad4e91621d26b253e2e3729b7ee995ff91cdca330e688100031f1d512f6a5eb846a07e"
+    },
+    {
+      "location": "/ClassLoaderTestB/TestB.jar",
+      "algorithm": "SHA-512",
+      "checksum": "568719c58e46ff0fd9785d817c78f9f50b9b015030f8376c58ee875581842333dc472a164e6be4e6ea07a2d1e0401370d1567ae61acee691822d4ce3f3bedf0e"
+    },
+    {
+      "location": "/ClassLoaderTestC/TestC.jar",
+      "algorithm": "SHA-512",
+      "checksum": "e78bd8d7ce2068cf56b47c0f8f6452f96c49eaae0323d03c6a689f17b927917fccbfd1b297fabb92fe3ae9024a6570ceba2431e17254eb9ea94d6171fa9e5d40"
+    },
+    {
+      "location": "/ClassLoaderTestD/TestD.jar",
+      "algorithm": "SHA-512",
+      "checksum": "9e8917ae6fd951b389d40ec19543a2df167f72c09ba6c1a118579bf188934bb4dfdb7d90f3eac9c9c08894da119362291904f67c704c423c764b1ac2ebad96ea"
+    },
+    {
+      "location": "/ClassLoaderTestE/TestE.jar",
+      "algorithm": "SHA-512",
+      "checksum": "399623a136849f8ae7da3f1b98efdac1964a712eb26607880f86e6c0784e22cf8ceea7f3b964d35ce589790dec45f7172a1a2b7abc7c5f8707fddebf5f6297b9"
+    }
+  ]
+}
