@@ -29,10 +29,11 @@
   </parent>
   <groupId>org.apache.accumulo</groupId>
   <artifactId>accumulo-classloader-extras</artifactId>
-  <version>1.0.0</version>
+  <version>1.0.1-SNAPSHOT</version>
   <packaging>pom</packaging>
-  <name>Accumulo ClassLoader Extras</name>
-  <description>ClassLoader Extras provided by the Apache Accumulo project</description>
+  <name>Apache Accumulo ClassLoader Extras</name>
+  <description>Apache ClassLoader Extras provided by the Apache Accumulo project</description>
+  <url>https://accumulo.apache.org</url>
   <inceptionYear>2020</inceptionYear>
   <organization>
     <name>The Apache Software Foundation</name>
@@ -81,7 +82,7 @@
   <scm>
     <connection>scm:git:https://gitbox.apache.org/repos/asf/accumulo-classloaders.git</connection>
     <developerConnection>scm:git:https://gitbox.apache.org/repos/asf/accumulo-classloaders.git</developerConnection>
-    <tag>rel/accumulo-classloader-extras-1.0.0</tag>
+    <tag>HEAD</tag>
     <url>https://gitbox.apache.org/repos/asf?p=accumulo-classloaders.git</url>
   </scm>
   <issueManagement>
@@ -126,14 +127,13 @@ under the License.
     <minimalMavenBuildVersion>3.9</minimalMavenBuildVersion>
     <modernizer.javaVersion>${javaVersion}</modernizer.javaVersion>
     <!-- timestamp for reproducible outputs, updated on release by the release plugin -->
-    <project.build.outputTimestamp>2026-02-24T20:08:18Z</project.build.outputTimestamp>
+    <project.build.outputTimestamp>2026-02-24T20:09:31Z</project.build.outputTimestamp>
     <rat.consoleOutput>true</rat.consoleOutput>
     <sourceReleaseAssemblyDescriptor>source-release-tar</sourceReleaseAssemblyDescriptor>
     <surefire.failIfNoSpecifiedTests>false</surefire.failIfNoSpecifiedTests>
     <version.accumulo>2.1.4</version.accumulo>
     <version.auto-service>1.1.1</version.auto-service>
     <version.errorprone>2.47.0</version.errorprone>
-    <version.httpclient5>5.6</version.httpclient5>
   </properties>
   <dependencyManagement>
     <dependencies>
@@ -154,11 +154,6 @@ under the License.
         <groupId>org.apache.accumulo</groupId>
         <artifactId>hdfs-urlstreamhandler-provider</artifactId>
         <version>${project.version}</version>
-      </dependency>
-      <dependency>
-        <groupId>org.apache.httpcomponents.client5</groupId>
-        <artifactId>httpclient5</artifactId>
-        <version>${version.httpclient5}</version>
       </dependency>
     </dependencies>
   </dependencyManagement>
@@ -219,12 +214,12 @@ under the License.
         <plugin>
           <groupId>org.gaul</groupId>
           <artifactId>modernizer-maven-plugin</artifactId>
-          <version>3.2.0</version>
+          <version>3.3.0</version>
         </plugin>
         <plugin>
           <groupId>com.github.spotbugs</groupId>
           <artifactId>spotbugs-maven-plugin</artifactId>
-          <version>4.9.8.2</version>
+          <version>4.9.8.3</version>
           <configuration>
             <xmlOutput>true</xmlOutput>
             <effort>Max</effort>
@@ -496,7 +491,7 @@ under the License.
           <dependency>
             <groupId>com.puppycrawl.tools</groupId>
             <artifactId>checkstyle</artifactId>
-            <version>13.2.0</version>
+            <version>13.4.1</version>
           </dependency>
         </dependencies>
         <executions>
