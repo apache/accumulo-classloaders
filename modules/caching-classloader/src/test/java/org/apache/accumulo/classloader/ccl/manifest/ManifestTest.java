@@ -34,7 +34,6 @@ import java.nio.file.Path;
 import java.security.SecureRandom;
 import java.util.regex.Pattern;
 
-import org.apache.commons.io.IOUtils;
 import org.junit.jupiter.api.Test;
 
 class ManifestTest {
@@ -107,7 +106,7 @@ class ManifestTest {
     String location = jarEFile.getParentFile().getParentFile().toURI().toURL().toString();
     String m = manifest.toJson().replace(location.substring(0, location.length() - 1), "");
     try (InputStream is = ManifestTest.class.getResourceAsStream("/sample-manifest-1.0.0.json")) {
-      String orig = IOUtils.toString(is, UTF_8);
+      String orig = new String(is.readAllBytes(), UTF_8);
       assertEquals(orig, m);
     }
   }
