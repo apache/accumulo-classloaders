@@ -47,6 +47,7 @@ import java.util.stream.Collectors;
 
 import org.apache.accumulo.classloader.ccl.TestUtils.TestClassInfo;
 import org.apache.accumulo.classloader.ccl.manifest.Manifest;
+import org.apache.accumulo.classloader.ccl.manifest.Manifest.SerializedManifest;
 import org.apache.accumulo.classloader.ccl.manifest.Resource;
 import org.apache.hadoop.fs.FileSystem;
 import org.apache.hadoop.hdfs.MiniDFSCluster;
@@ -110,7 +111,7 @@ public class LocalStoreTest {
     resources.add(new Resource(jarCNewLocation, "SHA-1",
         TestUtils.computeResourceChecksum("SHA-1", jarCOrigLocation)));
 
-    manifest = new Manifest(DESC, MONITOR_INTERVAL_SECS, resources);
+    manifest = new SerializedManifest(DESC, MONITOR_INTERVAL_SECS, resources).toManifest();
     classA = new TestClassInfo("test.TestObjectA", "Hello from A");
     classB = new TestClassInfo("test.TestObjectB", "Hello from B");
     classC = new TestClassInfo("test.TestObjectC", "Hello from C");
@@ -281,7 +282,7 @@ public class LocalStoreTest {
     updatedResources.add(new Resource(jarDOrigLocation, "SHA-512",
         TestUtils.computeResourceChecksum("SHA-512", jarDOrigLocation)));
 
-    var update = new Manifest(DESC, MONITOR_INTERVAL_SECS, updatedResources);
+    var update = new SerializedManifest(DESC, MONITOR_INTERVAL_SECS, updatedResources).toManifest();
     localStore.storeContext(update);
 
     // Confirm the 3 jars are cached locally

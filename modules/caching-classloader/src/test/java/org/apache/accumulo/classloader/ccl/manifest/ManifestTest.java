@@ -75,7 +75,9 @@ class ManifestTest {
 
   @Test
   void testCreate() throws Exception {
-    var manifest = Manifest.create(null, 27, "SHA-512", Path.of("pom.xml").toUri().toURL());
+    var manifest =
+        Manifest.createSerializedManifest(null, 27, "SHA-512", Path.of("pom.xml").toUri().toURL())
+            .toManifest();
     assertEquals(null, manifest.getComment());
     assertEquals(27, manifest.getMonitorIntervalSeconds());
     assertEquals("SHA-512", manifest.getChecksumAlgorithm());
@@ -84,7 +86,7 @@ class ManifestTest {
 
     var json = manifest.toJson();
     try (var in = new ByteArrayInputStream(json.getBytes(UTF_8))) {
-      var manifest2 = Manifest.fromStream(in);
+      Manifest manifest2 = Manifest.fromStream(in).toManifest();
       assertNotSame(manifest, manifest2);
       assertEquals(manifest, manifest2);
     }
@@ -148,11 +150,11 @@ class ManifestTest {
     assertEquals(10, numExpectedJar.matcher(jsonWithDuplicates).results().count());
     final Manifest manifest;
     try (var in = new ByteArrayInputStream(json.getBytes(UTF_8))) {
-      manifest = Manifest.fromStream(in);
+      manifest = Manifest.fromStream(in).toManifest();
     }
     final Manifest manifestFromDuplicates;
     try (var in = new ByteArrayInputStream(jsonWithDuplicates.getBytes(UTF_8))) {
-      manifestFromDuplicates = Manifest.fromStream(in);
+      manifestFromDuplicates = Manifest.fromStream(in).toManifest();
     }
     assertEquals(manifest, manifestFromDuplicates);
     assertEquals(manifest.toJson(), manifestFromDuplicates.toJson());

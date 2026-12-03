@@ -132,7 +132,8 @@ public class MiniAccumuloClusterClassLoaderFactoryTest extends SharedMiniCluster
     Files.createDirectory(jsonDirPath);
 
     // Create a manifest that only references jar A
-    final var manifest = Manifest.create(DESC, MONITOR_INTERVAL_SECS, "SHA-256", jarAOrigLocation);
+    final var manifest =
+        Manifest.createSerializedManifest(DESC, MONITOR_INTERVAL_SECS, "SHA-256", jarAOrigLocation);
     final String manifestJson = manifest.toJson();
     final File testFile = jsonDirPath.resolve("testManifest.json").toFile();
     Files.writeString(testFile.toPath(), manifestJson);
@@ -216,8 +217,9 @@ public class MiniAccumuloClusterClassLoaderFactoryTest extends SharedMiniCluster
       assertTrue(refFiles.stream().anyMatch(p -> p.endsWith(jarALocalFileName)));
 
       // Update to point to jar B
-      final Manifest update =
-          Manifest.create(DESC, MONITOR_INTERVAL_SECS, "SHA-512", jarBOrigLocation);
+      final Manifest update = Manifest
+          .createSerializedManifest(DESC, MONITOR_INTERVAL_SECS, "SHA-512", jarBOrigLocation)
+          .toManifest();
       final String updateJson = update.toJson();
       Files.writeString(testFile.toPath(), updateJson);
       assertTrue(Files.exists(testFile.toPath()));
@@ -248,8 +250,8 @@ public class MiniAccumuloClusterClassLoaderFactoryTest extends SharedMiniCluster
       Files.copy(jarAPath, jarACopy, REPLACE_EXISTING);
       assertTrue(Files.exists(jarACopy));
 
-      final var update2 =
-          Manifest.create(DESC, MONITOR_INTERVAL_SECS, "SHA-512", jarACopy.toUri().toURL());
+      final var update2 = Manifest.createSerializedManifest(DESC, MONITOR_INTERVAL_SECS, "SHA-512",
+          jarACopy.toUri().toURL());
       Files.delete(jarACopy);
       assertTrue(!Files.exists(jarACopy));
 

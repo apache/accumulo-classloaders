@@ -75,8 +75,9 @@ public class CreateManifest implements KeywordExecutable {
     for (String f : opts.files) {
       urls[count++] = URI.create(f).toURL();
     }
-    System.out
-        .print(Manifest.create(opts.comment, opts.monitorInterval, opts.algorithm, urls).toJson());
+    System.out.print(
+        Manifest.createSerializedManifest(opts.comment, opts.monitorInterval, opts.algorithm, urls)
+            .toJson());
   }
 
 }
