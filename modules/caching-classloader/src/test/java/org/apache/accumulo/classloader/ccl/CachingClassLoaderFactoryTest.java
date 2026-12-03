@@ -34,6 +34,7 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
@@ -41,6 +42,7 @@ import static org.junit.jupiter.api.Assertions.fail;
 import java.io.EOFException;
 import java.io.File;
 import java.io.FileNotFoundException;
+import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.net.MalformedURLException;
 import java.net.URI;
@@ -52,6 +54,8 @@ import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -187,6 +191,81 @@ class CachingClassLoaderFactoryTest {
             PROP_GRACE_PERIOD, "1", PROP_ALLOWED_URLS, ".*"));
     FACTORY = new CachingClassLoaderFactory();
     FACTORY.init(() -> new ConfigurationImpl(acuConf));
+  }
+
+  @Test
+  public void testConcurrentLookupsShareLoader() throws Exception {
+    var manifestFile = tempDir.resolve("concurrent.json");
+    Files.writeString(manifestFile, Manifest.create(DESC, 3_600, "SHA-512").toJson());
+    var uri = manifestFile.toUri().toString();
+    int count = 16;
+    var start = new CyclicBarrier(count);
+    var callers = Executors.newFixedThreadPool(count);
+    try {
+      var futures = new ArrayList<Future<ClassLoader>>(count);
+      for (int i = 0; i < count; i++) {
+        futures.add(callers.submit(() -> {
+          start.await(10, TimeUnit.SECONDS);
+          var loader = FACTORY.getClassLoader(uri);
+          for (int j = 0; j < 100; j++) {
+            assertSame(loader, FACTORY.getClassLoader(uri));
+          }
+          return loader;
+        }));
+      }
+      var loader = futures.get(0).get(10, TimeUnit.SECONDS);
+      for (var future : futures) {
+        assertSame(loader, future.get(10, TimeUnit.SECONDS));
+      }
+    } finally {
+      callers.shutdownNow();
+    }
+  }
+
+  @Test
+  public void testColdLoadDoesNotBlockCollidingUri() throws Exception {
+    var first = URI.create("file:/Aa");
+    var second = URI.create("file:/BB");
+    assertEquals(first.hashCode(), second.hashCode());
+    var started = new CountDownLatch(1);
+    var release = new CountDownLatch(1);
+    var firstDownloads = new AtomicInteger();
+    var manifest = Manifest.create(DESC, 3_600, "SHA-512");
+    var factory = new CachingClassLoaderFactory() {
+      @Override
+      Manifest downloadManifest(URI uri) throws IOException {
+        if (first.equals(uri)) {
+          firstDownloads.incrementAndGet();
+          started.countDown();
+          try {
+            assertTrue(release.await(20, TimeUnit.SECONDS));
+          } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IOException(e);
+          }
+        }
+        return manifest;
+      }
+    };
+    var conf = new ConfigurationCopy(
+        Map.of(PROP_CACHE_DIR, baseCacheDir.toString(), PROP_ALLOWED_URLS, "file:.*"));
+    factory.init(() -> new ConfigurationImpl(conf));
+    var callers = Executors.newFixedThreadPool(3);
+    try {
+      var slow = callers.submit(() -> factory.getClassLoader(first.toString()));
+      assertTrue(started.await(10, TimeUnit.SECONDS));
+      var sameUri = callers.submit(() -> factory.getClassLoader(first.toString()));
+      var other = callers.submit(() -> factory.getClassLoader(second.toString()));
+      var otherLoader = other.get(10, TimeUnit.SECONDS);
+      release.countDown();
+      var firstLoader = slow.get(10, TimeUnit.SECONDS);
+      assertSame(firstLoader, sameUri.get(10, TimeUnit.SECONDS));
+      assertNotSame(otherLoader, firstLoader);
+      assertEquals(1, firstDownloads.get());
+    } finally {
+      release.countDown();
+      callers.shutdownNow();
+    }
   }
 
   @Test

@@ -233,6 +233,10 @@ exception is logged and the classloader is not updated. Calls to
 `getClassLoader(String context)` will return the most recent classloader with
 valid contents.
 
+Manifest and resource downloads request 30-second connect and read timeouts
+from the URL handler. The caller also stops waiting for an individual resource
+download attempt after five minutes.
+
 The property `general.custom.classloader.ccl.update.grace.minutes` determines
 how long the update process continues to return the most recent valid
 classloader when an exception occurs in the background update thread. A zero

@@ -46,6 +46,7 @@ public class Manifest {
   // pretty-print uses Unix newline
   private static final Gson GSON =
       new GsonBuilder().disableJdkUnsafe().setPrettyPrinting().create();
+  private static final int IO_TIMEOUT_MILLIS = 30_000;
 
   @SuppressFBWarnings(value = "URLCONNECTION_SSRF_FD",
       justification = "user-supplied URL is the intended functionality")
@@ -66,7 +67,10 @@ public class Manifest {
       justification = "user-supplied URL is the intended functionality")
   public static Manifest download(final URL url) throws IOException {
     final Manifest manifest;
-    try (InputStream is = url.openStream()) {
+    var connection = url.openConnection();
+    connection.setConnectTimeout(IO_TIMEOUT_MILLIS);
+    connection.setReadTimeout(IO_TIMEOUT_MILLIS);
+    try (InputStream is = connection.getInputStream()) {
       manifest = fromStream(is);
     }
     if (manifest == null) {

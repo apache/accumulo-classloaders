@@ -22,6 +22,7 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 import static java.nio.file.StandardCopyOption.ATOMIC_MOVE;
 import static java.nio.file.StandardOpenOption.CREATE_NEW;
 import static java.nio.file.StandardOpenOption.SYNC;
+import static java.nio.file.StandardOpenOption.WRITE;
 import static java.util.Objects.requireNonNull;
 
 import java.io.BufferedInputStream;
@@ -30,6 +31,7 @@ import java.io.Closeable;
 import java.io.File;
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.net.SocketTimeoutException;
 import java.net.URI;
 import java.net.URL;
 import java.net.URLClassLoader;
@@ -91,6 +93,9 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 public final class LocalStore {
   private static final Logger LOG = LoggerFactory.getLogger(LocalStore.class);
   private static final String PID = Long.toString(ProcessHandle.current().pid());
+  private static final int IO_TIMEOUT_MILLIS = 30_000;
+  private static final long DOWNLOAD_TIMEOUT_NANOS = TimeUnit.MINUTES.toNanos(5);
+  private static final long HEARTBEAT_NANOS = TimeUnit.SECONDS.toNanos(5);
 
   private final Path manifestsDir;
   private final Path resourcesDir;
@@ -244,7 +249,7 @@ public final class LocalStore {
    *
    * Once downloading begins, update the ".downloading" file with the current PID every 5 seconds so
    * long as the file is still being downloaded, so that others will wait on this to finish instead
-   * of starting a duplicate attempt.
+   * of starting a duplicate attempt. Stop waiting and updating the marker after five minutes.
    *
    * Failures to download are not re-attempted, but will propagate up to the caller.
    */
@@ -292,9 +297,15 @@ public final class LocalStore {
 
     LOG.trace("Storing remote resource {} locally at {} via temp file {}", url, destinationPath,
         tempPath);
+    long deadline = System.nanoTime() + DOWNLOAD_TIMEOUT_NANOS;
+    boolean published = false;
     t.start();
     try {
       while (!task.isDone()) {
+        long remaining = deadline - System.nanoTime();
+        if (remaining <= 0) {
+          throw new SocketTimeoutException("Timed out downloading " + url);
+        }
         try {
           Files.write(downloadingProgressPath, PID.getBytes(UTF_8));
         } catch (IOException e) {
@@ -303,7 +314,7 @@ public final class LocalStore {
               downloadingProgressPath, e);
         }
         try {
-          task.get(5, TimeUnit.SECONDS);
+          task.get(Math.min(remaining, HEARTBEAT_NANOS), TimeUnit.NANOSECONDS);
         } catch (TimeoutException e) {
           // timeout while waiting for task to complete; do nothing; keep waiting
           LOG.trace("Still making progress downloading {}", tempPath);
@@ -322,12 +333,20 @@ public final class LocalStore {
 
       // ATOMIC_MOVE is used to guarantee we don't collide with any other task saving the same file
       Files.move(tempPath, destinationPath, ATOMIC_MOVE);
+      published = true;
       LOG.debug("Successfully downloaded {}", destinationPath);
 
       return destinationPath;
     } finally {
       task.cancel(true);
 
+      if (!published) {
+        try {
+          Files.deleteIfExists(tempPath);
+        } catch (IOException e) {
+          LOG.debug("Unable to clean up temporary download {}", tempPath, e);
+        }
+      }
       try {
         Files.deleteIfExists(downloadingProgressPath);
       } catch (IOException e) {
@@ -354,9 +373,15 @@ public final class LocalStore {
 
     // SYNC ensures file integrity on each write, in case of system failure. Buffering minimizes
     // system calls te read/write data which minimizes the number of syncs.
-    try (var in = new BufferedInputStream(url.openStream(), DL_BUFF_SIZE);
-        var out = new BufferedOutputStream(Files.newOutputStream(tempPath, SYNC), DL_BUFF_SIZE)) {
-      in.transferTo(out);
+    try {
+      var connection = url.openConnection();
+      connection.setConnectTimeout(IO_TIMEOUT_MILLIS);
+      connection.setReadTimeout(IO_TIMEOUT_MILLIS);
+      // Do not recreate the temporary file if the caller canceled and deleted it.
+      try (var in = new BufferedInputStream(connection.getInputStream(), DL_BUFF_SIZE); var out =
+          new BufferedOutputStream(Files.newOutputStream(tempPath, WRITE, SYNC), DL_BUFF_SIZE)) {
+        in.transferTo(out);
+      }
     } catch (IOException e) {
       throw new UncheckedIOException(e);
     }
