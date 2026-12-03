@@ -30,7 +30,6 @@ import java.io.ByteArrayInputStream;
 import java.io.File;
 import java.io.InputStream;
 import java.net.URL;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.security.SecureRandom;
 import java.util.regex.Pattern;
@@ -117,7 +116,7 @@ class ManifestTest {
     String location = jarEFile.getParentFile().getParentFile().toURI().toURL().toString();
     String m = manifest.toJson().replace(location.substring(0, location.length() - 1), "");
     try (InputStream is = ManifestTest.class.getResourceAsStream("/sample-manifest-1.0.0.json")) {
-      String orig = IOUtils.toString(is, StandardCharsets.UTF_8);
+      String orig = IOUtils.toString(is, UTF_8);
       assertEquals(orig, m);
     }
   }
