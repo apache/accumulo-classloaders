@@ -51,9 +51,11 @@ public class Manifest {
     private int monitorIntervalSeconds;
     private LinkedHashSet<Resource> resources;
 
+    // for serialization
     public SerializedManifest() {}
 
-    public SerializedManifest(String comment, int monitorIntervalSeconds,
+    // for Manifest.create method
+    private SerializedManifest(String comment, int monitorIntervalSeconds,
         LinkedHashSet<Resource> resources) {
       super();
       this.comment = comment;
@@ -61,26 +63,22 @@ public class Manifest {
       this.resources = resources;
     }
 
-    public String getComment() {
-      return comment;
-    }
-
-    public int getMonitorIntervalSeconds() {
+    private int getMonitorIntervalSeconds() {
       return monitorIntervalSeconds;
     }
 
-    public LinkedHashSet<Resource> getResources() {
+    private LinkedHashSet<Resource> getResources() {
       return resources;
     }
 
-    public String toJson() {
+    private String toJson() {
       // GSON pretty print uses Unix line-endings, and may or may not have a trailing one, so
       // ensure a trailing one exists, so it's included in checksum computations and in
       // any files written from this (for better readability)
       return GSON.toJson(this).stripTrailing() + "\n";
     }
 
-    public Manifest toManifest() {
+    private Manifest toManifest() {
       return new Manifest(comment, monitorIntervalSeconds, resources, SHA_512, toJson());
     }
 
@@ -88,8 +86,8 @@ public class Manifest {
 
   @SuppressFBWarnings(value = "URLCONNECTION_SSRF_FD",
       justification = "user-supplied URL is the intended functionality")
-  public static SerializedManifest createSerializedManifest(String comment, int monitorIntervalSecs,
-      String algorithm, URL... sources) throws IOException {
+  public static Manifest create(String comment, int monitorIntervalSecs, String algorithm,
+      URL... sources) throws IOException {
     // use a LinkedHashSet to preserve the order of the resources
     LinkedHashSet<Resource> resources = new LinkedHashSet<>();
     for (URL u : sources) {
@@ -98,30 +96,35 @@ public class Manifest {
         resources.add(new Resource(u, algorithm, checksum));
       }
     }
-    return new SerializedManifest(comment, monitorIntervalSecs, resources);
+    return new SerializedManifest(comment, monitorIntervalSecs, resources).toManifest();
+  }
+
+  public static Manifest createForTest(String comment, int monitorIntervalSecs,
+      LinkedHashSet<Resource> resources) {
+    return new SerializedManifest(comment, monitorIntervalSecs, resources).toManifest();
   }
 
   @SuppressFBWarnings(value = "URLCONNECTION_SSRF_FD",
       justification = "user-supplied URL is the intended functionality")
   public static Manifest download(final URL url) throws IOException {
-    final SerializedManifest manifest;
+    final Manifest manifest;
     try (InputStream is = url.openStream()) {
       manifest = fromStream(is);
     }
     if (manifest == null) {
       throw new EOFException("InputStream does not contain a valid manifest at " + url);
     }
-    return manifest.toManifest();
+    return manifest;
   }
 
-  static SerializedManifest fromStream(InputStream is) {
+  static Manifest fromStream(InputStream is) {
     SerializedManifest manifest =
         GSON.fromJson(new InputStreamReader(is, UTF_8), SerializedManifest.class);
     if (manifest == null || manifest.getMonitorIntervalSeconds() <= 0
         || manifest.getResources() == null) {
       return null;
     }
-    return manifest;
+    return manifest.toManifest();
   }
 
   private static final String SHA_512 = "SHA-512";

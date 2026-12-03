@@ -63,7 +63,6 @@ import java.util.stream.Collectors;
 
 import org.apache.accumulo.classloader.ccl.TestUtils.TestClassInfo;
 import org.apache.accumulo.classloader.ccl.manifest.Manifest;
-import org.apache.accumulo.classloader.ccl.manifest.Manifest.SerializedManifest;
 import org.apache.accumulo.classloader.ccl.manifest.Resource;
 import org.apache.accumulo.core.conf.ConfigurationCopy;
 import org.apache.accumulo.core.spi.common.ContextClassLoaderFactory.ContextClassLoaderException;
@@ -146,8 +145,8 @@ class CachingClassLoaderFactoryTest {
     final URL jarCJettyLocation = jetty.getURI().resolve("TestC.jar").toURL();
 
     // manifest with all jars
-    var allJars = Manifest.createSerializedManifest(DESC, MONITOR_INTERVAL_SECS, "SHA-512",
-        jarAOrigLocation, jarBHdfsLocation, jarCJettyLocation, jarDOrigLocation);
+    var allJars = Manifest.create(DESC, MONITOR_INTERVAL_SECS, "SHA-512", jarAOrigLocation,
+        jarBHdfsLocation, jarCJettyLocation, jarDOrigLocation);
     String allJarsJson = allJars.toJson();
 
     // Create local manifest in jar C directory
@@ -218,7 +217,7 @@ class CachingClassLoaderFactoryTest {
     var newResources = new LinkedHashSet<Resource>();
     var badUrl = URI.create("http://localhost/some/path");
     newResources.add(new Resource(badUrl.toURL(), "MD5", BAD_MD5));
-    var context2 = new SerializedManifest(DESC, MONITOR_INTERVAL_SECS, newResources).toManifest();
+    var context2 = Manifest.createForTest(DESC, MONITOR_INTERVAL_SECS, newResources);
     var disallowedContext = tempDir.resolve("context-with-disallowed-resource-url.json");
     Files.writeString(disallowedContext, context2.toJson());
     ex = assertThrows(ContextClassLoaderException.class,
@@ -304,8 +303,7 @@ class CachingClassLoaderFactoryTest {
   @Test
   public void testInitialInvalidJson() throws Exception {
     // Create a new manifest in HDFS, but with invalid content
-    var manifest =
-        Manifest.createSerializedManifest(DESC, MONITOR_INTERVAL_SECS, "SHA-512", jarAOrigLocation);
+    var manifest = Manifest.create(DESC, MONITOR_INTERVAL_SECS, "SHA-512", jarAOrigLocation);
     // write out invalid json
     final var invalid = createManifestFile(fs, "invalid.json", manifest.toJson().substring(0, 4));
     final URL invalidUrl = fs.getUri().resolve(invalid.toUri()).toURL();
@@ -318,8 +316,7 @@ class CachingClassLoaderFactoryTest {
 
   @Test
   public void testInitial() throws Exception {
-    var manifest =
-        Manifest.createSerializedManifest(DESC, MONITOR_INTERVAL_SECS, "SHA-512", jarAOrigLocation);
+    var manifest = Manifest.create(DESC, MONITOR_INTERVAL_SECS, "SHA-512", jarAOrigLocation);
     final var initial = createManifestFile(fs, "initial.json", manifest.toJson());
     final URL initialUrl = fs.getUri().resolve(initial.toUri()).toURL();
 
@@ -342,8 +339,8 @@ class CachingClassLoaderFactoryTest {
     Files.copy(jarAPath, jarACopy, REPLACE_EXISTING);
     assertTrue(Files.exists(jarACopy));
 
-    var manifest = Manifest.createSerializedManifest(DESC, MONITOR_INTERVAL_SECS, "SHA-512",
-        jarACopy.toUri().toURL());
+    var manifest =
+        Manifest.create(DESC, MONITOR_INTERVAL_SECS, "SHA-512", jarACopy.toUri().toURL());
 
     Files.delete(jarACopy);
     assertFalse(Files.exists(jarACopy));
@@ -371,7 +368,7 @@ class CachingClassLoaderFactoryTest {
     resources.add(new Resource(jarAOrigLocation, "MD5", BAD_MD5));
 
     // remove the file:// prefix from the URL
-    String goodJson = new SerializedManifest(DESC, MONITOR_INTERVAL_SECS, resources).toJson();
+    String goodJson = Manifest.createForTest(DESC, MONITOR_INTERVAL_SECS, resources).toJson();
     String badJson =
         goodJson.replace(jarAOrigLocation.toString(), jarAOrigLocation.toString().substring(6));
     assertNotEquals(goodJson, badJson);
@@ -395,7 +392,7 @@ class CachingClassLoaderFactoryTest {
     LinkedHashSet<Resource> resources = new LinkedHashSet<>();
     resources.add(r);
 
-    var manifest = new SerializedManifest(DESC, MONITOR_INTERVAL_SECS, resources).toManifest();
+    var manifest = Manifest.createForTest(DESC, MONITOR_INTERVAL_SECS, resources);
 
     final var initial = createManifestFile(fs, "bad-resource-checksum.json", manifest.toJson());
     final URL initialUrl = fs.getUri().resolve(initial.toUri()).toURL();
@@ -417,8 +414,7 @@ class CachingClassLoaderFactoryTest {
 
   @Test
   public void testUpdate() throws Exception {
-    final var manifest =
-        Manifest.createSerializedManifest(DESC, MONITOR_INTERVAL_SECS, "SHA-512", jarAOrigLocation);
+    final var manifest = Manifest.create(DESC, MONITOR_INTERVAL_SECS, "SHA-512", jarAOrigLocation);
     final var manifestPath = createManifestFile(fs, "update.json", manifest.toJson());
     final URL manifestUrl = fs.getUri().resolve(manifestPath.toUri()).toURL();
 
@@ -430,8 +426,7 @@ class CachingClassLoaderFactoryTest {
     testClassFailsToLoad(cl, classD);
 
     // Update the contents
-    var update =
-        Manifest.createSerializedManifest(DESC, MONITOR_INTERVAL_SECS, "SHA-512", jarDOrigLocation);
+    var update = Manifest.create(DESC, MONITOR_INTERVAL_SECS, "SHA-512", jarDOrigLocation);
     updateManifestFile(fs, manifestPath, update.toJson());
 
     // wait 2x the monitor interval
@@ -449,8 +444,7 @@ class CachingClassLoaderFactoryTest {
 
   @Test
   public void testUpdateSameClassNameDifferentContent() throws Exception {
-    final var manifest =
-        Manifest.createSerializedManifest(DESC, MONITOR_INTERVAL_SECS, "SHA-512", jarAOrigLocation);
+    final var manifest = Manifest.create(DESC, MONITOR_INTERVAL_SECS, "SHA-512", jarAOrigLocation);
     final var manifestPath = createManifestFile(fs, "update-same-name.json", manifest.toJson());
     final URL manifestUrl = fs.getUri().resolve(manifestPath.toUri()).toURL();
 
@@ -462,8 +456,7 @@ class CachingClassLoaderFactoryTest {
     testClassFailsToLoad(cl, classD);
 
     // Update the contents
-    var update =
-        Manifest.createSerializedManifest(DESC, MONITOR_INTERVAL_SECS, "SHA-512", jarEOrigLocation);
+    var update = Manifest.create(DESC, MONITOR_INTERVAL_SECS, "SHA-512", jarEOrigLocation);
     updateManifestFile(fs, manifestPath, update.toJson());
 
     // wait 2x the monitor interval
@@ -483,8 +476,7 @@ class CachingClassLoaderFactoryTest {
 
   @Test
   public void testUpdateManifestEmpty() throws Exception {
-    final var manifest =
-        Manifest.createSerializedManifest(DESC, MONITOR_INTERVAL_SECS, "SHA-512", jarAOrigLocation);
+    final var manifest = Manifest.create(DESC, MONITOR_INTERVAL_SECS, "SHA-512", jarAOrigLocation);
     final var manifestPath = createManifestFile(fs, "update-empty.json", manifest.toJson());
     final URL manifestUrl = fs.getUri().resolve(manifestPath.toUri()).toURL();
 
@@ -514,8 +506,7 @@ class CachingClassLoaderFactoryTest {
 
   @Test
   public void testUpdateNonExistentResource() throws Exception {
-    final var manifest =
-        Manifest.createSerializedManifest(DESC, MONITOR_INTERVAL_SECS, "SHA-512", jarAOrigLocation);
+    final var manifest = Manifest.create(DESC, MONITOR_INTERVAL_SECS, "SHA-512", jarAOrigLocation);
     final var manifestPath =
         createManifestFile(fs, "UpdateNonExistentResource.json", manifest.toJson());
     final URL manifestUrl = fs.getUri().resolve(manifestPath.toUri()).toURL();
@@ -537,8 +528,8 @@ class CachingClassLoaderFactoryTest {
     assertFalse(Files.exists(jarACopy));
     Files.copy(jarAPath, jarACopy, REPLACE_EXISTING);
     assertTrue(Files.exists(jarACopy));
-    var manifest2 = Manifest.createSerializedManifest(DESC, MONITOR_INTERVAL_SECS, "SHA-512",
-        jarACopy.toUri().toURL());
+    var manifest2 =
+        Manifest.create(DESC, MONITOR_INTERVAL_SECS, "SHA-512", jarACopy.toUri().toURL());
     Files.delete(jarACopy);
     assertFalse(Files.exists(jarACopy));
 
@@ -559,8 +550,7 @@ class CachingClassLoaderFactoryTest {
 
   @Test
   public void testUpdateBadResourceChecksum() throws Exception {
-    final var manifest =
-        Manifest.createSerializedManifest(DESC, MONITOR_INTERVAL_SECS, "SHA-512", jarAOrigLocation);
+    final var manifest = Manifest.create(DESC, MONITOR_INTERVAL_SECS, "SHA-512", jarAOrigLocation);
     final var manifestPath =
         createManifestFile(fs, "UpdateBadResourceChecksum.json", manifest.toJson());
     final URL manifestUrl = fs.getUri().resolve(manifestPath.toUri()).toURL();
@@ -576,7 +566,7 @@ class CachingClassLoaderFactoryTest {
     LinkedHashSet<Resource> resources = new LinkedHashSet<>();
     resources.add(r);
 
-    var manifest2 = new SerializedManifest(DESC, MONITOR_INTERVAL_SECS, resources).toManifest();
+    var manifest2 = Manifest.createForTest(DESC, MONITOR_INTERVAL_SECS, resources);
 
     updateManifestFile(fs, manifestPath, manifest2.toJson());
 
@@ -595,8 +585,7 @@ class CachingClassLoaderFactoryTest {
 
   @Test
   public void testUpdateBadResourceURL() throws Exception {
-    final var manifest =
-        Manifest.createSerializedManifest(DESC, MONITOR_INTERVAL_SECS, "SHA-512", jarAOrigLocation);
+    final var manifest = Manifest.create(DESC, MONITOR_INTERVAL_SECS, "SHA-512", jarAOrigLocation);
     final var manifestPath =
         createManifestFile(fs, "UpdateBadResourceChecksum.json", manifest.toJson());
     final URL manifestUrl = fs.getUri().resolve(manifestPath.toUri()).toURL();
@@ -611,7 +600,7 @@ class CachingClassLoaderFactoryTest {
     // remove the file:// prefix from the URL
     LinkedHashSet<Resource> resources = new LinkedHashSet<>();
     resources.add(new Resource(jarAOrigLocation, "MD5", BAD_MD5));
-    String goodJson = new SerializedManifest(DESC, MONITOR_INTERVAL_SECS, resources).toJson();
+    String goodJson = Manifest.createForTest(DESC, MONITOR_INTERVAL_SECS, resources).toJson();
     String badJson =
         goodJson.replace(jarAOrigLocation.toString(), jarAOrigLocation.toString().substring(6));
     assertNotEquals(goodJson, badJson);
@@ -633,8 +622,7 @@ class CachingClassLoaderFactoryTest {
 
   @Test
   public void testUpdateInvalidJson() throws Exception {
-    final var manifest =
-        Manifest.createSerializedManifest(DESC, MONITOR_INTERVAL_SECS, "SHA-512", jarAOrigLocation);
+    final var manifest = Manifest.create(DESC, MONITOR_INTERVAL_SECS, "SHA-512", jarAOrigLocation);
     final var manifestPath = createManifestFile(fs, "update-invalid.json", manifest.toJson());
     final URL updateUrl = fs.getUri().resolve(manifestPath.toUri()).toURL();
 
@@ -645,8 +633,7 @@ class CachingClassLoaderFactoryTest {
     testClassFailsToLoad(cl, classC);
     testClassFailsToLoad(cl, classD);
 
-    var update =
-        Manifest.createSerializedManifest(DESC, MONITOR_INTERVAL_SECS, "SHA-512", jarDOrigLocation);
+    var update = Manifest.create(DESC, MONITOR_INTERVAL_SECS, "SHA-512", jarDOrigLocation);
     updateManifestFile(fs, manifestPath, update.toJson().substring(0, 4));
 
     // wait 2x the monitor interval
@@ -679,8 +666,8 @@ class CachingClassLoaderFactoryTest {
 
   @Test
   public void testChangingContext() throws Exception {
-    var manifest = Manifest.createSerializedManifest(DESC, MONITOR_INTERVAL_SECS, "SHA-512",
-        jarAOrigLocation, jarBOrigLocation, jarCOrigLocation, jarDOrigLocation);
+    var manifest = Manifest.create(DESC, MONITOR_INTERVAL_SECS, "SHA-512", jarAOrigLocation,
+        jarBOrigLocation, jarCOrigLocation, jarDOrigLocation);
     final var manifestPath = createManifestFile(fs, "update-changing.json", manifest.toJson());
     final URL manifestUrl = fs.getUri().resolve(manifestPath.toUri()).toURL();
 
@@ -705,8 +692,8 @@ class CachingClassLoaderFactoryTest {
       final URL removed = updatedList.remove(0);
 
       // Update the contents
-      var update = Manifest.createSerializedManifest(DESC, MONITOR_INTERVAL_SECS, "SHA-512",
-          updatedList.toArray(new URL[0]));
+      var update =
+          Manifest.create(DESC, MONITOR_INTERVAL_SECS, "SHA-512", updatedList.toArray(new URL[0]));
       updateManifestFile(fs, manifestPath, update.toJson());
 
       // wait 2x the monitor interval
@@ -750,8 +737,7 @@ class CachingClassLoaderFactoryTest {
 
   @Test
   public void testGracePeriod() throws Exception {
-    final var manifest =
-        Manifest.createSerializedManifest(DESC, MONITOR_INTERVAL_SECS, "SHA-512", jarAOrigLocation);
+    final var manifest = Manifest.create(DESC, MONITOR_INTERVAL_SECS, "SHA-512", jarAOrigLocation);
     final var manifestPath =
         createManifestFile(fs, "UpdateNonExistentResource.json", manifest.toJson());
     final URL manifestUrl = fs.getUri().resolve(manifestPath.toUri()).toURL();
@@ -773,8 +759,8 @@ class CachingClassLoaderFactoryTest {
     assertFalse(Files.exists(jarACopy));
     Files.copy(jarAPath, jarACopy, REPLACE_EXISTING);
     assertTrue(Files.exists(jarACopy));
-    var manifest2 = Manifest.createSerializedManifest(DESC, MONITOR_INTERVAL_SECS, "SHA-512",
-        jarACopy.toUri().toURL());
+    var manifest2 =
+        Manifest.create(DESC, MONITOR_INTERVAL_SECS, "SHA-512", jarACopy.toUri().toURL());
     Files.delete(jarACopy);
     assertFalse(Files.exists(jarACopy));
 
@@ -811,8 +797,8 @@ class CachingClassLoaderFactoryTest {
 
   @Test
   public void testExternalFileModification() throws Exception {
-    var manifest = Manifest.createSerializedManifest(DESC, MONITOR_INTERVAL_SECS, "SHA-512",
-        jarAOrigLocation, jarBOrigLocation, jarCOrigLocation, jarDOrigLocation);
+    var manifest = Manifest.create(DESC, MONITOR_INTERVAL_SECS, "SHA-512", jarAOrigLocation,
+        jarBOrigLocation, jarCOrigLocation, jarDOrigLocation);
     final var manifestPath =
         createManifestFile(fs, "update-external-modified.json", manifest.toJson());
     final URL manifestUrl = fs.getUri().resolve(manifestPath.toUri()).toURL();
@@ -868,8 +854,8 @@ class CachingClassLoaderFactoryTest {
       return null;
     });
 
-    var manifest = Manifest.createSerializedManifest(null, 100, "SHA-512", jarAOrigLocation,
-        jarBOrigLocation, jarCOrigLocation, jarDOrigLocation);
+    var manifest = Manifest.create(null, 100, "SHA-512", jarAOrigLocation, jarBOrigLocation,
+        jarCOrigLocation, jarDOrigLocation);
 
     List<Future<?>> futures = new ArrayList<>();
 
