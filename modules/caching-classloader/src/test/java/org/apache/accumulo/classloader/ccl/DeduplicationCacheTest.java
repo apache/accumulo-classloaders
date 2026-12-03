@@ -24,13 +24,46 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.time.Duration;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
 import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.TimeUnit;
 
 import org.junit.jupiter.api.Test;
 
 import com.github.benmanes.caffeine.cache.RemovalCause;
 
 public class DeduplicationCacheTest {
+
+  @Test
+  public void testLoadDoesNotBlockCollidingKey() throws Exception {
+    assertEquals("Aa".hashCode(), "BB".hashCode());
+    var started = new CountDownLatch(1);
+    var release = new CountDownLatch(1);
+    var cache = new DeduplicationCache<String,String,String>((key, value) -> {
+      if ("Aa".equals(key)) {
+        started.countDown();
+        try {
+          assertTrue(release.await(20, TimeUnit.SECONDS));
+        } catch (InterruptedException e) {
+          Thread.currentThread().interrupt();
+          throw new IllegalStateException(e);
+        }
+      }
+      return value;
+    }, Duration.ofHours(1), null);
+    var executor = Executors.newFixedThreadPool(2);
+    try {
+      var first = executor.submit(() -> cache.computeIfAbsent("Aa", () -> "first"));
+      assertTrue(started.await(10, TimeUnit.SECONDS));
+      var second = executor.submit(() -> cache.computeIfAbsent("BB", () -> "second"));
+      assertEquals("second", second.get(10, TimeUnit.SECONDS));
+      release.countDown();
+      assertEquals("first", first.get(10, TimeUnit.SECONDS));
+    } finally {
+      release.countDown();
+      executor.shutdownNow();
+    }
+  }
 
   @Test
   public void testCollectionNotification() throws Exception {

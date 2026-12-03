@@ -125,7 +125,8 @@ public class CachingClassLoaderFactory implements ContextClassLoaderFactory {
   // instead of URL because URL.hashCode could trigger network activity for hostname lookups
   private final ConcurrentHashMap<URI,Manifest> monitoredManifests = new ConcurrentHashMap<>();
 
-  // to keep this coherent with the manifests, updates to this should be done in manifests.compute()
+  private final ManifestLoader<URI,URLClassLoader> initialLoads = new ManifestLoader<>();
+
   private final DeduplicationCache<DeduplicationCacheKey,LocalStore,URLClassLoader> classloaders =
       new DeduplicationCache<>(CachingClassLoaderFactory::createClassLoader, Duration.ofHours(24),
           null);
@@ -209,40 +210,62 @@ public class CachingClassLoaderFactory implements ContextClassLoaderFactory {
     Preconditions.checkState(localStore.get() != null,
         "init not called before calling getClassLoader");
     URI manifestURI = URI.create(requireNonNull(manifestUrl, "manifest URL must be supplied"));
-    final var classloader = new AtomicReference<URLClassLoader>();
     try {
-      // get the current manifest, or create it from the URL if absent; this has the side effect of
-      // creating and caching a class loader instance if it doesn't exist for the computed manifest
-      monitoredManifests.compute(manifestURI,
-          (key, previous) -> computeManifestAndClassLoader(classloader, key, previous));
+      return getOrCreateLoader(manifestURI);
     } catch (RuntimeException e) {
       throw new ContextClassLoaderException(e.getMessage(), e);
     }
-    return classloader.get();
   }
 
-  private Manifest computeManifestAndClassLoader(AtomicReference<URLClassLoader> resultHolder,
-      URI uri, Manifest previous) {
-    Manifest computed;
-    if (previous == null) {
-      try {
-        computed = downloadManifest(uri);
-        // we can set up monitoring now, but it will be blocked from doing anything yet, until this
-        // finishes, since this code and the monitoring code both use manifests.compute(), which
-        // is atomic/blocking for the same key
-        monitor(uri, computed.getMonitorIntervalSeconds());
-      } catch (IOException e) {
-        throw new UncheckedIOException(e);
+  private URLClassLoader getOrCreateLoader(URI uri) {
+    while (true) {
+      var manifest = monitoredManifests.get(uri);
+      if (manifest == null) {
+        var loader = initialLoads.execute(uri, () -> loadInitialManifest(uri));
+        if (loader != null) {
+          return loader;
+        }
+      } else {
+        var key = new DeduplicationCacheKey(uri, manifest);
+        var loader = classloaders.getIfPresent(key);
+        if (loader != null) {
+          return loader;
+        }
+        loader = classloaders.computeIfAbsent(key, localStore::get);
+        // Serialize this check with the monitor's idle eviction, not the loader creation.
+        // Compare snapshots by identity: an equal manifest may belong to a replacement entry.
+        @SuppressWarnings("ReferenceEquality")
+        boolean stillCurrent =
+            monitoredManifests.computeIfPresent(uri, (k, current) -> current) == manifest;
+        if (stillCurrent) {
+          return loader;
+        }
       }
-    } else {
-      computed = previous;
     }
-    resultHolder.set(
-        classloaders.computeIfAbsent(new DeduplicationCacheKey(uri, computed), localStore::get));
-    return computed;
   }
 
-  private Manifest downloadManifest(URI uri) throws IOException {
+  private URLClassLoader loadInitialManifest(URI uri) {
+    // A previous load may have already published a manifest before we registered this load.
+    if (monitoredManifests.containsKey(uri)) {
+      return null;
+    }
+    final Manifest manifest;
+    try {
+      manifest = downloadManifest(uri);
+    } catch (IOException e) {
+      throw new UncheckedIOException(e);
+    }
+    var loader =
+        classloaders.computeIfAbsent(new DeduplicationCacheKey(uri, manifest), localStore::get);
+    if (monitoredManifests.putIfAbsent(uri, manifest) != null) {
+      return null;
+    }
+    // Monitoring only starts once the manifest and its first loader are available.
+    monitor(uri, manifest.getMonitorIntervalSeconds());
+    return loader;
+  }
+
+  Manifest downloadManifest(URI uri) throws IOException {
     LOG.trace("Retrieving manifest from {}", uri);
     URL url = uri.toURL();
     allowedUrlChecker.accept("manifest", url);
