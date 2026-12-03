@@ -4,17 +4,17 @@
     {
       "location": "/static-resources/resourceA.txt",
       "algorithm": "SHA-512",
-      "checksum": "aef52c969e009b864cdfced36b6ff7a1675bc65977b17408083c68e05e0df7c02c127b8bb83074fbc213f26dbe648335b1d17f5f2d3f7eca9e3e6e4955ce836c"
+      "checksum": "36e369ef715083bdb139a3e3c15169e8e81278849f93fdebcd206b59ec46ac48d8ac4f18b1c258b99f0f18695071d00b6816688252d22bb9f09d5a21d377aa6b"
     },
     {
       "location": "/static-resources/resourceB.txt",
       "algorithm": "SHA-512",
-      "checksum": "ca243092607cdc45b2d8ea2ee55798168ab8d9084e9cfe80b575eb8dea961f3c0244753f9173bc45862c3df52ed5c208e41d30c92b792c3fa930fc8dc5040974"
+      "checksum": "0375f22dd64629e820178c70d90ad642bff083ebbab4799707928f3971648316e8633d082d5158e84396a0b92893f665bce26fe4fa23b0847f9d26c108ae64ab"
     },
     {
       "location": "/static-resources/resourceC.txt",
       "algorithm": "SHA-512",
-      "checksum": "f62e379a9f67cb1d2b70ce190ea1d95d223aa61d67a5f4d475a29886d6c17633ccda708e52e608468bb148524aa7376e136c4dc5d273445d42c4d864408534e1"
+      "checksum": "f0e1a9eaeb135441b4490715a71b65727fb5f703342036065ff49db62e2b21d947d70d3a08478d1a5ecde9f1cc1e9d77214a888afaa6275429c0edb39c7b9b1d"
     }
   ]
 }
