@@ -26,7 +26,7 @@ import java.util.Objects;
 
 import org.apache.accumulo.classloader.ccl.manifest.Manifest;
 
-class DeduplicationCacheKey {
+final class DeduplicationCacheKey {
   private final URI location;
   private final Manifest manifest;
 

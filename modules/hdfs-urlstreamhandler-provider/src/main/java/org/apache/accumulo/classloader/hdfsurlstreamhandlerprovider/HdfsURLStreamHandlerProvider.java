@@ -40,6 +40,8 @@ import com.google.auto.service.AutoService;
 import com.google.common.base.Preconditions;
 import com.google.common.base.Suppliers;
 
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+
 @AutoService(URLStreamHandlerProvider.class)
 public class HdfsURLStreamHandlerProvider extends URLStreamHandlerProvider {
 
@@ -70,6 +72,8 @@ public class HdfsURLStreamHandlerProvider extends URLStreamHandlerProvider {
       is = fs.open(new Path(uri));
     }
 
+    @SuppressFBWarnings(value = "EI_EXPOSE_REP",
+        justification = "Returning the InputStream is the job of URLConnection.getInputStream()")
     @Override
     public InputStream getInputStream() throws IOException {
       if (is == null) {

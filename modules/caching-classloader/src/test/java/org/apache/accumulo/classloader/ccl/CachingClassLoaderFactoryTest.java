@@ -846,6 +846,7 @@ class CachingClassLoaderFactoryTest {
         var resourcesDir = baseCacheDir.resolve(RESOURCES_DIR).toFile();
         assertTrue(resourcesDir.exists() && resourcesDir.isDirectory());
         var files = resourcesDir.listFiles();
+        assertNotNull(files);
         for (var file : files) {
           assertTrue(file.delete());
         }

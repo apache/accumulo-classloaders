@@ -76,7 +76,7 @@ public class Resource {
 
   @Override
   public int hashCode() {
-    return Objects.hash(getLocation(), getAlgorithm(), getChecksum());
+    return Objects.hash(comparableLocation(), getAlgorithm(), getChecksum());
   }
 
   @Override
@@ -86,11 +86,15 @@ public class Resource {
     }
     if (obj instanceof Resource) {
       Resource other = (Resource) obj;
-      return Objects.equals(getLocation(), other.getLocation())
+      return Objects.equals(comparableLocation(), other.comparableLocation())
           && Objects.equals(getAlgorithm(), other.getAlgorithm())
           && Objects.equals(getChecksum(), other.getChecksum());
     }
     return false;
+  }
+
+  private String comparableLocation() {
+    return location == null ? null : location.toExternalForm();
   }
 
 }

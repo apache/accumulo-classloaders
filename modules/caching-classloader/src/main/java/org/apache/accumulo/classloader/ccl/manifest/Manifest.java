@@ -41,7 +41,7 @@ import com.google.gson.GsonBuilder;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
-public class Manifest {
+public final class Manifest {
 
   // pretty-print uses Unix newline
   private static final Gson GSON =
@@ -90,6 +90,9 @@ public class Manifest {
   // value, because Java 21 complains about this escapes when using a memoizing supplier
   private final transient ConcurrentHashMap<String,String> checksum = new ConcurrentHashMap<>();
 
+  // lazily instantiate stable hash code
+  private transient Integer hashCode;
+
   // serialized fields for json
   // use a LinkedHashSet to preserve the order specified in the file
   private String comment;
@@ -120,7 +123,13 @@ public class Manifest {
 
   @Override
   public int hashCode() {
-    return toJson().hashCode();
+    Integer h = hashCode;
+    if (h == null) {
+      // avoid re-computing, because the json serialization for normalization is expensive
+      h = toJson().hashCode();
+      hashCode = h;
+    }
+    return hashCode;
   }
 
   @Override

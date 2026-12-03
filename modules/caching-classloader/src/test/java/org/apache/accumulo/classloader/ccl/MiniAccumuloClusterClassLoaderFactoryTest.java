@@ -39,7 +39,7 @@ import java.net.URL;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
-import java.util.Collections;
+import java.util.Comparator;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Map.Entry;
@@ -146,7 +146,7 @@ public class MiniAccumuloClusterClassLoaderFactoryTest extends SharedMiniCluster
         Accumulo.newClient().from(getCluster().getClientProperties()).build()) {
 
       List<String> tservers = client.instanceOperations().getTabletServers();
-      Collections.sort(tservers);
+      tservers.sort(Comparator.naturalOrder());
       assertTrue(tservers.size() >= 2, "Expected at least 2 tservers, but saw " + tservers);
 
       final String tableName = names[0];
