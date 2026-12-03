@@ -66,9 +66,8 @@ import org.apache.accumulo.core.iterators.IteratorUtil.IteratorScope;
 import org.apache.accumulo.core.metadata.schema.Ample;
 import org.apache.accumulo.core.metadata.schema.TabletMetadata;
 import org.apache.accumulo.core.metadata.schema.TabletsMetadata;
-import org.apache.accumulo.harness.MiniClusterConfigurationCallback;
-import org.apache.accumulo.harness.SharedMiniClusterBase;
-import org.apache.accumulo.miniclusterImpl.MiniAccumuloConfigImpl;
+import org.apache.accumulo.minicluster.MiniAccumuloCluster;
+import org.apache.accumulo.minicluster.MiniAccumuloConfig;
 import org.apache.accumulo.test.TestIngest;
 import org.apache.accumulo.test.TestIngest.IngestParams;
 import org.apache.accumulo.test.VerifyIngest;
@@ -79,21 +78,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.CleanupMode;
 import org.junit.jupiter.api.io.TempDir;
 
-public class MiniAccumuloClusterClassLoaderFactoryTest extends SharedMiniClusterBase {
-
-  private static class TestMACConfiguration implements MiniClusterConfigurationCallback {
-
-    @Override
-    public void configureMiniCluster(MiniAccumuloConfigImpl cfg,
-        org.apache.hadoop.conf.Configuration coreSite) {
-      cfg.setProperty(Property.TSERV_NATIVEMAP_ENABLED.getKey(), "false");
-      cfg.setProperty(Property.GENERAL_CONTEXT_CLASSLOADER_FACTORY.getKey(),
-          CachingClassLoaderFactory.class.getName());
-      cfg.setProperty(PROP_CACHE_DIR, baseCacheDir.toUri().toString());
-      cfg.setProperty(PROP_ALLOWED_URLS, ".*");
-      cfg.setProperty(PROP_GRACE_PERIOD, "1");
-    }
-  }
+public class MiniAccumuloClusterClassLoaderFactoryTest {
 
   @TempDir(cleanup = CleanupMode.ON_SUCCESS)
   private static Path tempDir;
@@ -104,6 +89,7 @@ public class MiniAccumuloClusterClassLoaderFactoryTest extends SharedMiniCluster
   private static URL jarAOrigLocation;
   private static URL jarBOrigLocation;
   private static Path baseCacheDir;
+  private static MiniAccumuloCluster cluster;
 
   @BeforeAll
   public static void beforeAll() throws Exception {
@@ -117,12 +103,27 @@ public class MiniAccumuloClusterClassLoaderFactoryTest extends SharedMiniCluster
         .getResource("/ExampleIteratorsB/example-iterators-b.jar");
     assertNotNull(jarBOrigLocation);
 
-    startMiniClusterWithConfig(new TestMACConfiguration());
+    MiniAccumuloConfig config = new MiniAccumuloConfig(
+        tempDir.resolve(MiniAccumuloClusterClassLoaderFactoryTest.class.getSimpleName()).toFile(),
+        "secret");
+    config.setNumTservers(2);
+    var siteConfig = config.getSiteConfig();
+    siteConfig.put(Property.TSERV_NATIVEMAP_ENABLED.getKey(), "false");
+    siteConfig.put(Property.GENERAL_CONTEXT_CLASSLOADER_FACTORY.getKey(),
+        CachingClassLoaderFactory.class.getName());
+    siteConfig.put(PROP_CACHE_DIR, baseCacheDir.toUri().toString());
+    siteConfig.put(PROP_ALLOWED_URLS, ".*");
+    siteConfig.put(PROP_GRACE_PERIOD, "1");
+    config.setSiteConfig(siteConfig);
+    cluster = new MiniAccumuloCluster(config);
+    cluster.start();
   }
 
   @AfterAll
   public static void afterAll() throws Exception {
-    stopMiniCluster();
+    if (cluster != null) {
+      cluster.stop();
+    }
   }
 
   @Test
@@ -141,15 +142,12 @@ public class MiniAccumuloClusterClassLoaderFactoryTest extends SharedMiniCluster
     Resource jarAResource = manifest.getResources().iterator().next();
     String jarALocalFileName = LocalStore.localResourceName(jarAResource);
 
-    final String[] names = this.getUniqueNames(1);
-    try (AccumuloClient client =
-        Accumulo.newClient().from(getCluster().getClientProperties()).build()) {
+    final String tableName = "testClassLoader";
+    try (AccumuloClient client = Accumulo.newClient().from(cluster.getClientProperties()).build()) {
 
       List<String> tservers = client.instanceOperations().getTabletServers();
       tservers.sort(Comparator.naturalOrder());
       assertTrue(tservers.size() >= 2, "Expected at least 2 tservers, but saw " + tservers);
-
-      final String tableName = names[0];
 
       final IngestParams params = new IngestParams(client.properties(), tableName, 100);
       params.cols = 10;
@@ -185,7 +183,6 @@ public class MiniAccumuloClusterClassLoaderFactoryTest extends SharedMiniCluster
       vp.dataSize = params.dataSize;
       vp.startRow = params.startRow;
       vp.columnFamily = params.columnFamily;
-      vp.cols = params.cols;
       VerifyIngest.verifyIngest(client, vp);
 
       // Set the table classloader context. The context is the URL to the manifest file
