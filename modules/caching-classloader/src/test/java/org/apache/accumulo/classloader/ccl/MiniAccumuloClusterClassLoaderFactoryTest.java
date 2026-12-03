@@ -106,7 +106,6 @@ public class MiniAccumuloClusterClassLoaderFactoryTest {
     MiniAccumuloConfig config = new MiniAccumuloConfig(
         tempDir.resolve(MiniAccumuloClusterClassLoaderFactoryTest.class.getSimpleName()).toFile(),
         "secret");
-    config.setNumTservers(2);
     var siteConfig = config.getSiteConfig();
     siteConfig.put(Property.TSERV_NATIVEMAP_ENABLED.getKey(), "false");
     siteConfig.put(Property.GENERAL_CONTEXT_CLASSLOADER_FACTORY.getKey(),
