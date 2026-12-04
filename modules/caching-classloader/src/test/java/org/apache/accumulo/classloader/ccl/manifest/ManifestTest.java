@@ -34,31 +34,21 @@ import java.nio.file.Path;
 import java.security.SecureRandom;
 import java.util.regex.Pattern;
 
-import org.apache.commons.io.IOUtils;
 import org.junit.jupiter.api.Test;
 
 class ManifestTest {
 
   private static final SecureRandom RAND = new SecureRandom();
 
-  private static String mockJson(boolean withComment, boolean withMonitorInterval,
-      int withResourceCount) {
+  private static String mockJson(int withResourceCount) {
     final String COMMA = ",";
 
     StringBuilder json = new StringBuilder().append("{");
-    if (withComment) {
-      json.append("'comment': 'an optional comment'");
-      if (withMonitorInterval || withResourceCount >= 0) {
-        json.append(COMMA);
-      }
-    }
-    if (withMonitorInterval) {
-      json.append("'monitorIntervalSeconds': 5");
-      if (withResourceCount >= 0) {
-        json.append(COMMA);
-      }
-    }
+    json.append("'comment': 'an optional comment'");
+    json.append(COMMA);
+    json.append("'monitorIntervalSeconds': 5");
     if (withResourceCount >= 0) {
+      json.append(COMMA);
       json.append("'resources': [");
       for (int i = 0; i < withResourceCount; i++) {
         if (i > 0) {
@@ -116,7 +106,7 @@ class ManifestTest {
     String location = jarEFile.getParentFile().getParentFile().toURI().toURL().toString();
     String m = manifest.toJson().replace(location.substring(0, location.length() - 1), "");
     try (InputStream is = ManifestTest.class.getResourceAsStream("/sample-manifest-1.0.0.json")) {
-      String orig = IOUtils.toString(is, UTF_8);
+      String orig = new String(is.readAllBytes(), UTF_8);
       assertEquals(orig, m);
     }
   }
@@ -124,7 +114,7 @@ class ManifestTest {
   @Test
   void testDeserializing() throws Exception {
     int resourceCount = RAND.nextInt(100) + 15;
-    var json = mockJson(true, true, resourceCount);
+    final var json = mockJson(resourceCount);
     try (var in = new ByteArrayInputStream(json.getBytes(UTF_8))) {
       var manifest = Manifest.fromStream(in);
       assertEquals("an optional comment", manifest.getComment());
@@ -140,40 +130,13 @@ class ManifestTest {
       }
       assertFalse(iter.hasNext());
     }
-
-    // no optional comment
-    json = mockJson(false, true, 3);
-    try (var in = new ByteArrayInputStream(json.getBytes(UTF_8))) {
-      var manifest = Manifest.fromStream(in);
-      assertNull(manifest.getComment());
-      assertEquals(5, manifest.getMonitorIntervalSeconds());
-      assertEquals(3, manifest.getResources().size());
-    }
-    // no monitor interval
-    json = mockJson(false, false, 3);
-    try (var in = new ByteArrayInputStream(json.getBytes(UTF_8))) {
-      assertNull(Manifest.fromStream(in));
-    }
-    // empty resources
-    json = mockJson(false, true, 0);
-    try (var in = new ByteArrayInputStream(json.getBytes(UTF_8))) {
-      var manifest = Manifest.fromStream(in);
-      assertNull(manifest.getComment());
-      assertEquals(5, manifest.getMonitorIntervalSeconds());
-      assertEquals(0, manifest.getResources().size());
-    }
-    // missing resources
-    json = mockJson(false, false, -1);
-    try (var in = new ByteArrayInputStream(json.getBytes(UTF_8))) {
-      assertNull(Manifest.fromStream(in));
-    }
   }
 
   @Test
   void testDeserializationWithDeduplication() throws Exception {
     Pattern numExpectedJar = Pattern.compile("0[.]jar");
-    var json = mockJson(true, true, 1);
-    var jsonWithDuplicates = mockJson(true, true, 10);
+    var json = mockJson(1);
+    var jsonWithDuplicates = mockJson(10);
     assertNotEquals(json, jsonWithDuplicates);
     assertEquals(1, numExpectedJar.matcher(json).results().count());
     assertEquals(10, numExpectedJar.matcher(jsonWithDuplicates).results().count());
@@ -197,5 +160,63 @@ class ManifestTest {
     assertEquals("MOCK", r.getAlgorithm());
     assertEquals(String.valueOf(0), r.getChecksum());
     assertFalse(iter.hasNext());
+  }
+
+  @Test
+  void testReadNormalizesAndPreservesResourceOrder() {
+    // Noncanonical field order is normalized, while the original resource order is preserved.
+    String input = "{\"resources\":["
+        + "{\"location\":\"file:/first.jar\",\"algorithm\":\"MOCK\",\"checksum\":\"one\"},"
+        + "{\"location\":\"file:/second.jar\",\"algorithm\":\"MOCK\",\"checksum\":\"two\"}],"
+        + "\"monitorIntervalSeconds\":30,\"comment\":\"test manifest\"}";
+
+    Manifest manifest = Manifest.fromStream(new ByteArrayInputStream(input.getBytes(UTF_8)));
+
+    assertEquals("test manifest", manifest.getComment());
+    assertEquals(30, manifest.getMonitorIntervalSeconds());
+    assertEquals("first.jar", manifest.getResources().iterator().next().getFileName());
+    StringBuilder expectedNormalizedJson = new StringBuilder();
+    expectedNormalizedJson.append("{\n");
+    expectedNormalizedJson.append("  \"comment\": \"test manifest\",\n");
+    expectedNormalizedJson.append("  \"monitorIntervalSeconds\": 30,\n");
+    expectedNormalizedJson.append("  \"resources\": [\n");
+    expectedNormalizedJson.append("    {\n");
+    expectedNormalizedJson.append("      \"location\": \"file:/first.jar\",\n");
+    expectedNormalizedJson.append("      \"algorithm\": \"MOCK\",\n");
+    expectedNormalizedJson.append("      \"checksum\": \"one\"\n");
+    expectedNormalizedJson.append("    },\n");
+    expectedNormalizedJson.append("    {\n");
+    expectedNormalizedJson.append("      \"location\": \"file:/second.jar\",\n");
+    expectedNormalizedJson.append("      \"algorithm\": \"MOCK\",\n");
+    expectedNormalizedJson.append("      \"checksum\": \"two\"\n");
+    expectedNormalizedJson.append("    }\n");
+    expectedNormalizedJson.append("  ]\n");
+    expectedNormalizedJson.append("}\n");
+    assertEquals(expectedNormalizedJson.toString(), manifest.toJson());
+
+    Manifest roundTripped =
+        Manifest.fromStream(new ByteArrayInputStream(manifest.toJson().getBytes(UTF_8)));
+    assertEquals(manifest, roundTripped);
+    assertEquals(manifest.getChecksum(), roundTripped.getChecksum());
+  }
+
+  @Test
+  void testReadMissingFields() {
+    // The comment is optional and defaults to null.
+    Manifest withoutComment = Manifest.fromStream(new ByteArrayInputStream(
+        "{\"monitorIntervalSeconds\":30,\"resources\":[]}".getBytes(UTF_8)));
+    assertNull(withoutComment.getComment());
+
+    // A manifest without a monitor interval is invalid.
+    assertNull(Manifest.fromStream(new ByteArrayInputStream("{\"resources\":[]}".getBytes(UTF_8))));
+    // A manifest without resources is invalid.
+    assertNull(Manifest
+        .fromStream(new ByteArrayInputStream("{\"monitorIntervalSeconds\":30}".getBytes(UTF_8))));
+  }
+
+  @Test
+  void testReadJsonNull() {
+    // JSON null represents the absence of a manifest.
+    assertNull(Manifest.fromStream(new ByteArrayInputStream("null".getBytes(UTF_8))));
   }
 }

@@ -39,7 +39,7 @@ import com.github.benmanes.caffeine.cache.Scheduler;
  * minimum amount of time specified, to prevent garbage collection too frequently for objects that
  * may be used again.
  */
-class DeduplicationCache<KEY,PARAMS,VALUE> {
+final class DeduplicationCache<KEY,PARAMS,VALUE> {
 
   private static final Logger LOG = LoggerFactory.getLogger(DeduplicationCache.class);
 

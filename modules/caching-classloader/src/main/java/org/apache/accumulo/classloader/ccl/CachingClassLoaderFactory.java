@@ -29,7 +29,6 @@ import java.net.URL;
 import java.net.URLClassLoader;
 import java.nio.file.Path;
 import java.time.Duration;
-import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -132,7 +131,7 @@ public class CachingClassLoaderFactory implements ContextClassLoaderFactory {
 
   private final AtomicReference<LocalStore> localStore = new AtomicReference<>();
 
-  private final Map<URI,Stopwatch> classloaderFailures = new HashMap<>();
+  private final Map<URI,Stopwatch> classloaderFailures = new ConcurrentHashMap<>();
   private volatile Supplier<Duration> updateFailureGracePeriodMins;
 
   // this is a BiConsumer so we can pass a type in the String
