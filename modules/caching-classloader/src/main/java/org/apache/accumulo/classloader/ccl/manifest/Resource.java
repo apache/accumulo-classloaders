@@ -18,27 +18,27 @@
  */
 package org.apache.accumulo.classloader.ccl.manifest;
 
+import static java.util.Objects.requireNonNull;
+
 import java.net.URL;
 import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.Objects;
 
-public class Resource {
+public final class Resource {
 
-  private URL location;
-  private String algorithm;
-  private String checksum;
-
-  public Resource() {}
+  private final URL location;
+  private final String algorithm;
+  private final String checksum;
 
   public Resource(URL location, String algorithm, String checksum) {
-    this.location = location;
-    this.algorithm = normalizeAlgorithm(algorithm);
-    this.checksum = checksum;
+    this.location = requireNonNull(location, "location must be supplied");
+    this.algorithm = normalizeAlgorithm(requireNonNull(algorithm, "algorithm must be supplied"));
+    this.checksum = requireNonNull(checksum, "checksum must be supplied");
   }
 
-  protected static String normalizeAlgorithm(String algorithm) {
+  private static String normalizeAlgorithm(String algorithm) {
     try {
       // try to normalize the algorithm name by finding the provider, then getting the MessageDigest
       // service for that algorithm, and asking that service for the canonical algorithm name

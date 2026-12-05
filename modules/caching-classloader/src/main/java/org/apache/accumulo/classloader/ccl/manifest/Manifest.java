@@ -26,6 +26,8 @@ import java.io.EOFException;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
+import java.net.MalformedURLException;
+import java.net.URI;
 import java.net.URL;
 import java.util.Collections;
 import java.util.LinkedHashSet;
@@ -42,6 +44,7 @@ import com.google.gson.JsonParser;
 import com.google.gson.TypeAdapter;
 import com.google.gson.reflect.TypeToken;
 import com.google.gson.stream.JsonReader;
+import com.google.gson.stream.JsonToken;
 import com.google.gson.stream.JsonWriter;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -50,7 +53,8 @@ public final class Manifest {
 
   // pretty-print uses Unix newline
   private static final Gson GSON = new GsonBuilder().disableJdkUnsafe().setPrettyPrinting()
-      .registerTypeAdapter(Manifest.class, new ManifestTypeAdapter()).create();
+      .registerTypeAdapter(Manifest.class, new ManifestTypeAdapter())
+      .registerTypeAdapter(Resource.class, new ResourceTypeAdapter()).create();
 
   @SuppressFBWarnings(value = "URLCONNECTION_SSRF_FD",
       justification = "user-supplied URL is the intended functionality")
@@ -157,6 +161,64 @@ public final class Manifest {
 
   public String toJson() {
     return normalizedJson;
+  }
+
+  private static final class ResourceTypeAdapter extends TypeAdapter<Resource> {
+
+    private static final String LOCATION_FIELD = "location";
+    private static final String ALGORITHM_FIELD = "algorithm";
+    private static final String CHECKSUM_FIELD = "checksum";
+
+    @Override
+    public Resource read(JsonReader in) throws IOException {
+      if (in.peek() == JsonToken.NULL) {
+        in.nextNull();
+        return null;
+      }
+
+      URL location = null;
+      String algorithm = null;
+      String checksum = null;
+      in.beginObject();
+      while (in.hasNext()) {
+        switch (in.nextName()) {
+          case LOCATION_FIELD:
+            if (in.peek() == JsonToken.NULL) {
+              in.nextNull();
+            } else {
+              try {
+                location = URI.create(in.nextString()).toURL();
+              } catch (MalformedURLException e) {
+                throw new IllegalArgumentException(e);
+              }
+            }
+            break;
+          case ALGORITHM_FIELD:
+            algorithm = in.nextString();
+            break;
+          case CHECKSUM_FIELD:
+            checksum = in.nextString();
+            break;
+          default:
+            in.skipValue();
+        }
+      }
+      in.endObject();
+      return new Resource(location, algorithm, checksum);
+    }
+
+    @Override
+    public void write(JsonWriter out, Resource resource) throws IOException {
+      if (resource == null) {
+        out.nullValue();
+        return;
+      }
+      out.beginObject();
+      out.name(LOCATION_FIELD).value(resource.getLocation().toExternalForm());
+      out.name(ALGORITHM_FIELD).value(resource.getAlgorithm());
+      out.name(CHECKSUM_FIELD).value(resource.getChecksum());
+      out.endObject();
+    }
   }
 
   private static final class ManifestTypeAdapter extends TypeAdapter<Manifest> {
