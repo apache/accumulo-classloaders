@@ -42,7 +42,6 @@ import java.io.EOFException;
 import java.io.File;
 import java.io.FileNotFoundException;
 import java.io.UncheckedIOException;
-import java.net.MalformedURLException;
 import java.net.URI;
 import java.net.URL;
 import java.nio.file.Files;
@@ -380,10 +379,8 @@ class CachingClassLoaderFactoryTest {
         () -> FACTORY.getClassLoader(initialUrl.toString()));
     assertTrue(ex.getMessage().startsWith("Error getting classloader for context:"),
         ex::getMessage);
-    assertInstanceOf(JsonSyntaxException.class, ex.getCause());
-    assertInstanceOf(MalformedURLException.class, ex.getCause().getCause());
-    assertTrue(ex.getCause().getCause().getMessage().startsWith("no protocol"),
-        ex.getCause().getCause()::getMessage);
+    assertInstanceOf(IllegalArgumentException.class, ex.getCause());
+    assertTrue(ex.getCause().getMessage().equals("URI is not absolute"), ex.getCause()::getMessage);
   }
 
   @Test

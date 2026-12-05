@@ -176,27 +176,13 @@ public class LocalStoreTest {
     assertTrue(Files.exists(baseCacheDir));
   }
 
-  private static Resource rsrc(String filename, String algorithm, String checksum) {
-    return new Resource() {
-      @Override
-      public String getFileName() {
-        return filename;
-      }
-
-      @Override
-      public String getAlgorithm() {
-        return normalizeAlgorithm(algorithm);
-      }
-
-      @Override
-      public String getChecksum() {
-        return checksum;
-      }
-    };
+  private static Resource rsrc(String filename, String algorithm, String checksum)
+      throws Exception {
+    return new Resource(Path.of(filename).toUri().toURL(), algorithm, checksum);
   }
 
   @Test
-  public void testLocalFileName() {
+  public void testLocalFileName() throws Exception {
     // regular jar, test various algorithm name normalizations
     assertEquals("f0-MD5-chk0.jar", localResourceName(rsrc("f0.jar", "md5", "chk0")));
     assertEquals("f0-MD5-chk0.jar", localResourceName(rsrc("f0.jar", "MD5", "chk0")));
