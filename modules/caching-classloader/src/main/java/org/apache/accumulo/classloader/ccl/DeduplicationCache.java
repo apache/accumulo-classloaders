@@ -46,6 +46,7 @@ final class DeduplicationCache<KEY,PARAMS,VALUE> {
   private final Cache<KEY,VALUE> canonicalWeakValuesCache;
   private final Cache<KEY,VALUE> expireAfterAccessStrongRefs;
   private final BiFunction<KEY,PARAMS,VALUE> loaderFunction;
+  private final InFlightLoads<KEY,VALUE> loads = new InFlightLoads<>();
 
   private final RemovalListener<KEY,VALUE> logListener = (key, value, cause) -> LOG
       .trace("Entry removed due to {}. K = {}, V = {}", cause, key, value);
@@ -65,10 +66,33 @@ final class DeduplicationCache<KEY,PARAMS,VALUE> {
             .evictionListener(actualListener).scheduler(Scheduler.systemScheduler()).build();
   }
 
+  public VALUE getIfPresent(final KEY key) {
+    // A strong-cache read refreshes expiration without rewriting the entry.
+    var value = expireAfterAccessStrongRefs.getIfPresent(key);
+    if (value == null) {
+      value = canonicalWeakValuesCache.getIfPresent(key);
+      if (value != null) {
+        expireAfterAccessStrongRefs.put(key, value);
+      }
+    }
+    return value;
+  }
+
   public VALUE computeIfAbsent(final KEY key, final Supplier<PARAMS> params) {
-    var cl = canonicalWeakValuesCache.get(key, k -> loaderFunction.apply(k, params.get()));
-    expireAfterAccessStrongRefs.put(key, cl);
-    return cl;
+    var value = getIfPresent(key);
+    if (value != null) {
+      return value;
+    }
+    return loads.execute(key, () -> {
+      // The previous load could have completed before this one was registered.
+      var loaded = getIfPresent(key);
+      if (loaded == null) {
+        loaded = loaderFunction.apply(key, params.get());
+        canonicalWeakValuesCache.put(key, loaded);
+        expireAfterAccessStrongRefs.put(key, loaded);
+      }
+      return loaded;
+    });
   }
 
   public boolean anyMatch(final Predicate<KEY> keyPredicate) {
