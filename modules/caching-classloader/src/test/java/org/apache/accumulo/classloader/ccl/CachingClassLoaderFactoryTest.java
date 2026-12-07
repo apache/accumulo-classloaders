@@ -45,6 +45,7 @@ import java.io.EOFException;
 import java.io.File;
 import java.io.FileNotFoundException;
 import java.io.UncheckedIOException;
+import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.MalformedURLException;
 import java.net.URI;
@@ -296,7 +297,7 @@ class CachingClassLoaderFactoryTest {
     var nextPoll = new CountDownLatch(1);
     var releaseResponse = new CountDownLatch(1);
     var handlers = Executors.newFixedThreadPool(2);
-    var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+    var server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
     server.setExecutor(handlers);
     server.createContext("/manifest.json", exchange -> {
       try {
