@@ -27,7 +27,7 @@ import java.util.function.Supplier;
  * Shares the result of concurrent work for the same key without executing it under a map lock.
  * Completed work is not cached.
  */
-final class ManifestLoader<K,V> {
+final class InFlightLoads<K,V> {
 
   private final ConcurrentHashMap<K,FutureTask<V>> running = new ConcurrentHashMap<>();
 
@@ -54,7 +54,7 @@ final class ManifestLoader<K,V> {
       return task.get();
     } catch (InterruptedException e) {
       Thread.currentThread().interrupt();
-      throw new IllegalStateException("Interrupted while waiting for a classloader", e);
+      throw new IllegalStateException("Interrupted while waiting for an in-flight load", e);
     } catch (ExecutionException e) {
       var cause = e.getCause();
       if (cause instanceof RuntimeException) {

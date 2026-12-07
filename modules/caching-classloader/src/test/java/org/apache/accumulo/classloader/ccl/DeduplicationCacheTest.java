@@ -20,6 +20,8 @@ package org.apache.accumulo.classloader.ccl;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.time.Duration;
@@ -27,6 +29,8 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import org.junit.jupiter.api.Test;
 
@@ -59,6 +63,43 @@ public class DeduplicationCacheTest {
       assertEquals("second", second.get(10, TimeUnit.SECONDS));
       release.countDown();
       assertEquals("first", first.get(10, TimeUnit.SECONDS));
+    } finally {
+      release.countDown();
+      executor.shutdownNow();
+    }
+  }
+
+  @Test
+  public void testConcurrentLoadsShareValueForSameKey() throws Exception {
+    var started = new CountDownLatch(1);
+    var secondCallerStarted = new CountDownLatch(1);
+    var release = new CountDownLatch(1);
+    var loadCount = new AtomicInteger();
+    var cache = new DeduplicationCache<String,Object,Object>((key, value) -> {
+      if (loadCount.incrementAndGet() == 1) {
+        started.countDown();
+        try {
+          assertTrue(release.await(20, TimeUnit.SECONDS));
+        } catch (InterruptedException e) {
+          Thread.currentThread().interrupt();
+          throw new IllegalStateException(e);
+        }
+      }
+      return value;
+    }, Duration.ofHours(1), null);
+    var executor = Executors.newFixedThreadPool(2);
+    try {
+      var first = executor.submit(() -> cache.computeIfAbsent("key", Object::new));
+      assertTrue(started.await(10, TimeUnit.SECONDS));
+      var second = executor.submit(() -> {
+        secondCallerStarted.countDown();
+        return cache.computeIfAbsent("key", Object::new);
+      });
+      assertTrue(secondCallerStarted.await(10, TimeUnit.SECONDS));
+      assertThrows(TimeoutException.class, () -> second.get(100, TimeUnit.MILLISECONDS));
+      release.countDown();
+      assertSame(first.get(10, TimeUnit.SECONDS), second.get(10, TimeUnit.SECONDS));
+      assertEquals(1, loadCount.get());
     } finally {
       release.countDown();
       executor.shutdownNow();

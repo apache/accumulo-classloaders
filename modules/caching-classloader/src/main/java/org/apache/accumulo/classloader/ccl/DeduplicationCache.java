@@ -46,7 +46,7 @@ final class DeduplicationCache<KEY,PARAMS,VALUE> {
   private final Cache<KEY,VALUE> canonicalWeakValuesCache;
   private final Cache<KEY,VALUE> expireAfterAccessStrongRefs;
   private final BiFunction<KEY,PARAMS,VALUE> loaderFunction;
-  private final ManifestLoader<KEY,VALUE> loads = new ManifestLoader<>();
+  private final InFlightLoads<KEY,VALUE> loads = new InFlightLoads<>();
 
   private final RemovalListener<KEY,VALUE> logListener = (key, value, cause) -> LOG
       .trace("Entry removed due to {}. K = {}, V = {}", cause, key, value);

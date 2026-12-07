@@ -124,7 +124,7 @@ public class CachingClassLoaderFactory implements ContextClassLoaderFactory {
   // instead of URL because URL.hashCode could trigger network activity for hostname lookups
   private final ConcurrentHashMap<URI,Manifest> monitoredManifests = new ConcurrentHashMap<>();
 
-  private final ManifestLoader<URI,URLClassLoader> initialLoads = new ManifestLoader<>();
+  private final InFlightLoads<URI,URLClassLoader> initialLoads = new InFlightLoads<>();
 
   private final DeduplicationCache<DeduplicationCacheKey,LocalStore,URLClassLoader> classloaders =
       new DeduplicationCache<>(CachingClassLoaderFactory::createClassLoader, Duration.ofHours(24),
