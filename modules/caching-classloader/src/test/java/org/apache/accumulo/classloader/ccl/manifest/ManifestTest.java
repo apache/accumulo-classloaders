@@ -30,6 +30,8 @@ import java.io.ByteArrayInputStream;
 import java.io.File;
 import java.io.InputStream;
 import java.net.URL;
+import java.net.URLConnection;
+import java.net.URLStreamHandler;
 import java.nio.file.Path;
 import java.security.SecureRandom;
 import java.util.regex.Pattern;
@@ -65,6 +67,38 @@ class ManifestTest {
       json.append("]");
     }
     return json.append("}").toString().replace("'", "\"");
+  }
+
+  @Test
+  void testDownloadTimeouts() throws Exception {
+    var url = manifestUrlExpectingTimeouts(30_000, 30_000);
+    assertEquals(5, Manifest.download(url).getMonitorIntervalSeconds());
+
+    url = manifestUrlExpectingTimeouts(123, 456);
+    assertEquals(5, Manifest.download(url, 123, 456).getMonitorIntervalSeconds());
+  }
+
+  private static URL manifestUrlExpectingTimeouts(int connectTimeout, int readTimeout)
+      throws Exception {
+    return new URL(null, "test:/manifest.json", new URLStreamHandler() {
+      @Override
+      protected URLConnection openConnection(URL url) {
+        return new URLConnection(url) {
+          @Override
+          public void connect() {
+            assertEquals(connectTimeout, getConnectTimeout());
+            assertEquals(readTimeout, getReadTimeout());
+            connected = true;
+          }
+
+          @Override
+          public InputStream getInputStream() {
+            connect();
+            return new ByteArrayInputStream(mockJson(0).getBytes(UTF_8));
+          }
+        };
+      }
+    });
   }
 
   @Test

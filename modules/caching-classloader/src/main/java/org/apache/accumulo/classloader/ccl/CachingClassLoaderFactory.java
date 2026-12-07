@@ -19,6 +19,7 @@
 package org.apache.accumulo.classloader.ccl;
 
 import static java.util.Objects.requireNonNull;
+import static org.apache.accumulo.classloader.ccl.manifest.Manifest.DEFAULT_DOWNLOAD_TIMEOUT_MILLIS;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -89,6 +90,10 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  * <li>{@value #PROP_GRACE_PERIOD}: (optional; default: 0) the number of minutes to tolerate
  * failures while attempting to monitor a manifest URL before causing an error in the application; a
  * value of 0 will tolerate failures indefinitely</li>
+ * <li>{@value #PROP_MANIFEST_CONNECT_TIMEOUT}: (optional; default: 30000) manifest connection
+ * timeout in milliseconds, where supported by the URL handler</li>
+ * <li>{@value #PROP_MANIFEST_READ_TIMEOUT}: (optional; default: 30000) manifest read inactivity
+ * timeout in milliseconds, where supported by the URL handler</li>
  * </ul>
  *
  * <p>
@@ -106,6 +111,12 @@ public class CachingClassLoaderFactory implements ContextClassLoaderFactory {
 
   public static final String PROP_ALLOWED_URLS =
       "general.custom.classloader.ccl.allowed.urls.pattern";
+
+  public static final String PROP_MANIFEST_CONNECT_TIMEOUT =
+      "general.custom.classloader.ccl.manifest.connect.timeout.ms";
+
+  public static final String PROP_MANIFEST_READ_TIMEOUT =
+      "general.custom.classloader.ccl.manifest.read.timeout.ms";
 
   private static final Logger LOG = LoggerFactory.getLogger(CachingClassLoaderFactory.class);
   private static final Cleaner CLEANER = Cleaner.create();
@@ -133,6 +144,8 @@ public class CachingClassLoaderFactory implements ContextClassLoaderFactory {
 
   private final Map<URI,Stopwatch> classloaderFailures = new ConcurrentHashMap<>();
   private volatile Supplier<Duration> updateFailureGracePeriodMins;
+  private int manifestConnectTimeoutMillis;
+  private int manifestReadTimeoutMillis;
 
   // this is a BiConsumer so we can pass a type in the String
   private volatile BiConsumer<String,URL> allowedUrlChecker;
@@ -164,6 +177,8 @@ public class CachingClassLoaderFactory implements ContextClassLoaderFactory {
   public void init(ContextClassLoaderEnvironment env) {
     String baseDir = requireNonNull(env.getConfiguration().get(PROP_CACHE_DIR),
         "Property " + PROP_CACHE_DIR + " not set, cannot create cache directory.");
+    manifestConnectTimeoutMillis = getManifestTimeout(env, PROP_MANIFEST_CONNECT_TIMEOUT);
+    manifestReadTimeoutMillis = getManifestTimeout(env, PROP_MANIFEST_READ_TIMEOUT);
 
     // these suppliers are used so we can update these config properties without restarting,
     // but limit the frequency at which we check the config for the grace period and the url pattern
@@ -201,6 +216,23 @@ public class CachingClassLoaderFactory implements ContextClassLoaderFactory {
     } catch (IOException e) {
       throw new UncheckedIOException("Unable to create the local storage area at " + baseDir, e);
     }
+  }
+
+  private static int getManifestTimeout(ContextClassLoaderEnvironment env, String property) {
+    String value = env.getConfiguration().get(property);
+    if (value == null) {
+      return DEFAULT_DOWNLOAD_TIMEOUT_MILLIS;
+    }
+    try {
+      int timeout = Integer.parseInt(value);
+      if (timeout > 0) {
+        return timeout;
+      }
+    } catch (NumberFormatException e) {
+      throw new IllegalArgumentException("Invalid manifest timeout for " + property + ": " + value,
+          e);
+    }
+    throw new IllegalArgumentException("Manifest timeout for " + property + " must be positive");
   }
 
   @Override
@@ -245,7 +277,7 @@ public class CachingClassLoaderFactory implements ContextClassLoaderFactory {
     LOG.trace("Retrieving manifest from {}", uri);
     URL url = uri.toURL();
     allowedUrlChecker.accept("manifest", url);
-    return Manifest.download(url);
+    return Manifest.download(url, manifestConnectTimeoutMillis, manifestReadTimeoutMillis);
   }
 
   private void checkMonitoredUrl(URI uri, long interval) {
