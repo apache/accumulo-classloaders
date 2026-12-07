@@ -29,23 +29,28 @@ import java.io.InputStreamReader;
 import java.net.URL;
 import java.util.Collections;
 import java.util.LinkedHashSet;
-import java.util.Objects;
 import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
 
 import org.apache.commons.codec.digest.DigestUtils;
 
 import com.google.common.base.Preconditions;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import com.google.gson.TypeAdapter;
+import com.google.gson.reflect.TypeToken;
+import com.google.gson.stream.JsonReader;
+import com.google.gson.stream.JsonWriter;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
-public class Manifest {
+public final class Manifest {
 
   // pretty-print uses Unix newline
-  private static final Gson GSON =
-      new GsonBuilder().disableJdkUnsafe().setPrettyPrinting().create();
+  private static final Gson GSON = new GsonBuilder().disableJdkUnsafe().setPrettyPrinting()
+      .registerTypeAdapter(Manifest.class, new ManifestTypeAdapter()).create();
   private static final int IO_TIMEOUT_MILLIS = 30_000;
 
   @SuppressFBWarnings(value = "URLCONNECTION_SSRF_FD",
@@ -90,24 +95,35 @@ public class Manifest {
 
   private static final String SHA_512 = "SHA-512";
 
-  // transient fields that don't go in the json; use ConcurrentHashMap to lazily compute the fixed
-  // value, because Java 21 complains about this escapes when using a memoizing supplier
-  private final transient ConcurrentHashMap<String,String> checksum = new ConcurrentHashMap<>();
-
   // serialized fields for json
   // use a LinkedHashSet to preserve the order specified in the file
-  private String comment;
-  private int monitorIntervalSeconds;
-  private LinkedHashSet<Resource> resources;
+  private final String comment;
+  private final int monitorIntervalSeconds;
+  private final Set<Resource> resources;
 
-  public Manifest() {}
+  // these are marked transient to communicate that they aren't part of the manifest, but computed;
+  // however, we control the serialization explicitly in the type adaptor, so these being marked as
+  // transient don't actually affect anything
+  private final transient String normalizedJson;
+  private final transient String checksum;
 
   public Manifest(String comment, int monitorIntervalSeconds, LinkedHashSet<Resource> resources) {
+    this(comment, monitorIntervalSeconds, resources,
+        ManifestTypeAdapter.createNormalizedJSON(comment, monitorIntervalSeconds, resources));
+  }
+
+  private Manifest(String comment, int monitorIntervalSeconds, LinkedHashSet<Resource> resources,
+      String normalizedJson) {
     this.comment = comment; // optional, may be null
     Preconditions.checkArgument(monitorIntervalSeconds > 0,
         "monitor interval must be greater than zero");
     this.monitorIntervalSeconds = monitorIntervalSeconds;
-    this.resources = requireNonNull(resources, "resources must be supplied, but may be empty");
+    this.resources = Collections.unmodifiableSet(new LinkedHashSet<>(
+        requireNonNull(resources, "resources must be supplied, but may be empty")));
+
+    // set transient fields
+    this.normalizedJson = requireNonNull(normalizedJson);
+    this.checksum = new DigestUtils(SHA_512).digestAsHex(normalizedJson);
   }
 
   public String getComment() {
@@ -119,12 +135,12 @@ public class Manifest {
   }
 
   public Set<Resource> getResources() {
-    return Collections.unmodifiableSet(resources);
+    return resources;
   }
 
   @Override
   public int hashCode() {
-    return toJson().hashCode();
+    return normalizedJson.hashCode();
   }
 
   @Override
@@ -132,7 +148,7 @@ public class Manifest {
     if (this == obj) {
       return true;
     }
-    return obj instanceof Manifest ? Objects.equals(toJson(), ((Manifest) obj).toJson()) : false;
+    return obj instanceof Manifest ? normalizedJson.equals(((Manifest) obj).normalizedJson) : false;
   }
 
   public String getChecksumAlgorithm() {
@@ -140,15 +156,56 @@ public class Manifest {
   }
 
   public String getChecksum() {
-    return checksum.computeIfAbsent(getChecksumAlgorithm(),
-        algorithm -> new DigestUtils(algorithm).digestAsHex(toJson()));
+    return checksum;
   }
 
   public String toJson() {
-    // GSON pretty print uses Unix line-endings, and may or may not have a trailing one, so
-    // ensure a trailing one exists, so it's included in checksum computations and in
-    // any files written from this (for better readability)
-    return GSON.toJson(this).stripTrailing() + "\n";
+    return normalizedJson;
+  }
+
+  private static final class ManifestTypeAdapter extends TypeAdapter<Manifest> {
+
+    private static final String COMMENT_FIELD = "comment";
+    private static final String MONITOR_INTERVAL_SECONDS_FIELD = "monitorIntervalSeconds";
+    private static final String RESOURCES_FIELD = "resources";
+
+    private static String createNormalizedJSON(String comment, int monitorIntervalSeconds,
+        LinkedHashSet<Resource> resources) {
+      JsonObject object = new JsonObject();
+      if (comment != null) {
+        object.addProperty(COMMENT_FIELD, comment);
+      }
+      object.addProperty(MONITOR_INTERVAL_SECONDS_FIELD, monitorIntervalSeconds);
+      object.add(RESOURCES_FIELD, GSON.toJsonTree(resources));
+      return GSON.toJson(object).stripTrailing() + "\n";
+    }
+
+    @Override
+    public Manifest read(JsonReader in) throws IOException {
+      JsonElement element = JsonParser.parseReader(in);
+      if (element == null || element.isJsonNull()) {
+        return null;
+      }
+      JsonObject object = element.getAsJsonObject();
+      String comment = GSON.fromJson(object.get(COMMENT_FIELD), String.class);
+      Integer monitorInterval =
+          GSON.fromJson(object.get(MONITOR_INTERVAL_SECONDS_FIELD), Integer.class);
+      LinkedHashSet<Resource> resources = GSON.fromJson(object.get(RESOURCES_FIELD),
+          new TypeToken<LinkedHashSet<Resource>>() {}.getType());
+      if (monitorInterval == null || monitorInterval <= 0 || resources == null) {
+        return null;
+      }
+      return new Manifest(comment, monitorInterval, resources);
+    }
+
+    @Override
+    public void write(JsonWriter out, Manifest manifest) throws IOException {
+      if (manifest == null) {
+        out.nullValue();
+      } else {
+        out.jsonValue(manifest.toJson());
+      }
+    }
   }
 
 }

@@ -59,6 +59,8 @@ import org.junit.jupiter.api.TestInfo;
 import org.junit.jupiter.api.io.CleanupMode;
 import org.junit.jupiter.api.io.TempDir;
 
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+
 public class LocalStoreTest {
 
   @TempDir(cleanup = CleanupMode.ON_SUCCESS)
@@ -133,6 +135,8 @@ public class LocalStoreTest {
     baseCacheDir = tempDir.resolve(info.getTestMethod().orElseThrow().getName());
   }
 
+  @SuppressFBWarnings(value = "NP_NULL_PARAM_DEREF_NONVIRTUAL",
+      justification = "testing for null deref is the whole point of this test")
   @Test
   public void testPropertyNotSet() {
     // test baseDir not set
