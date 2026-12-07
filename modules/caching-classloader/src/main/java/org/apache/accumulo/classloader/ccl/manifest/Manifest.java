@@ -48,6 +48,8 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 public final class Manifest {
 
+  public static final int DEFAULT_DOWNLOAD_TIMEOUT_MILLIS = 30_000;
+
   // pretty-print uses Unix newline
   private static final Gson GSON = new GsonBuilder().disableJdkUnsafe().setPrettyPrinting()
       .registerTypeAdapter(Manifest.class, new ManifestTypeAdapter()).create();
@@ -67,11 +69,19 @@ public final class Manifest {
     return new Manifest(comment, monitorIntervalSecs, resources);
   }
 
+  public static Manifest download(final URL url) throws IOException {
+    return download(url, DEFAULT_DOWNLOAD_TIMEOUT_MILLIS, DEFAULT_DOWNLOAD_TIMEOUT_MILLIS);
+  }
+
   @SuppressFBWarnings(value = "URLCONNECTION_SSRF_FD",
       justification = "user-supplied URL is the intended functionality")
-  public static Manifest download(final URL url) throws IOException {
+  public static Manifest download(final URL url, final int connectTimeoutMillis,
+      final int readTimeoutMillis) throws IOException {
+    var connection = url.openConnection();
+    connection.setConnectTimeout(connectTimeoutMillis);
+    connection.setReadTimeout(readTimeoutMillis);
     final Manifest manifest;
-    try (InputStream is = url.openStream()) {
+    try (InputStream is = connection.getInputStream()) {
       manifest = fromStream(is);
     }
     if (manifest == null) {

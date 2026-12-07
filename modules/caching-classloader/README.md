@@ -113,6 +113,21 @@ accessible via URL.
    * `table.class.loader.context=(file|hdfs|http|https)://path/to/context/manifest.json`
 7. Repeat steps 5 and 6 for different contexts and/or tables.
 
+## Manifest Download Timeouts
+
+Initial manifest downloads and background refreshes use these optional settings:
+
+| Property | Default | Meaning |
+| --- | --- | --- |
+| `general.custom.classloader.ccl.manifest.connect.timeout.ms` | `30000` | Connection timeout in milliseconds |
+| `general.custom.classloader.ccl.manifest.read.timeout.ms` | `30000` | Read inactivity timeout in milliseconds |
+
+Both values must be positive integers and are read when the factory initializes.
+The cache initialization CLI uses the defaults. These timeouts apply only to
+manifest downloads, not to JAR downloads or the entire `getClassLoader` call.
+URL handlers may ignore them; for the bundled HDFS handler, see its
+[Hadoop timeout settings][2].
+
 ## How it Works
 
 When this factory receives a request for a `ClassLoader` for a given URL, it

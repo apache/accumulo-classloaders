@@ -27,5 +27,22 @@ be placed on your classpath to automatically be registered using the Java
 `ServiceLoader` when handling `hdfs:` URLs. This libary is unnecessary if
 another library on your classpath provides an equivalent handler.
 
+## Hadoop Timeout Settings
+
+This handler does not honor `URLConnection` connect or read timeouts. To tune
+NameNode RPC timeouts, set these properties in the `core-site.xml` on the
+application's classpath:
+
+| Property | What it controls |
+| --- | --- |
+| `ipc.client.connect.timeout` | Milliseconds to wait per RPC connection attempt |
+| `ipc.client.rpc-timeout.ms` | Milliseconds to wait for an RPC response (`0` disables the response timeout) |
+| `ipc.client.connect.max.retries.on.timeouts` | Number of retries after an RPC connection attempt times out |
+
+For DataNode block reads, set `dfs.client.socket-timeout` (milliseconds) in
+`hdfs-site.xml`. These are Hadoop client settings, not manifest-specific
+settings. Retries and failover can extend the time spent on a download, so none
+of these settings is an overall download deadline. Restart the application
+after changing the configuration so it does not reuse an existing Hadoop client.
 
 [1]: https://docs.oracle.com/en/java/javase/11/docs/api/java.base/java/net/spi/URLStreamHandlerProvider.html

@@ -18,10 +18,12 @@
  */
 package org.apache.accumulo.classloader.ccl;
 
+import static java.nio.charset.StandardCharsets.UTF_8;
 import static java.nio.file.StandardCopyOption.REPLACE_EXISTING;
 import static org.apache.accumulo.classloader.ccl.CachingClassLoaderFactory.PROP_ALLOWED_URLS;
 import static org.apache.accumulo.classloader.ccl.CachingClassLoaderFactory.PROP_CACHE_DIR;
 import static org.apache.accumulo.classloader.ccl.CachingClassLoaderFactory.PROP_GRACE_PERIOD;
+import static org.apache.accumulo.classloader.ccl.CachingClassLoaderFactory.PROP_MANIFEST_READ_TIMEOUT;
 import static org.apache.accumulo.classloader.ccl.LocalStore.RESOURCES_DIR;
 import static org.apache.accumulo.classloader.ccl.LocalStore.WORKING_DIR;
 import static org.apache.accumulo.classloader.ccl.TestUtils.createManifestFile;
@@ -34,6 +36,7 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
@@ -42,6 +45,8 @@ import java.io.EOFException;
 import java.io.File;
 import java.io.FileNotFoundException;
 import java.io.UncheckedIOException;
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
 import java.net.MalformedURLException;
 import java.net.URI;
 import java.net.URL;
@@ -52,6 +57,7 @@ import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -80,6 +86,7 @@ import org.junit.jupiter.api.io.CleanupMode;
 import org.junit.jupiter.api.io.TempDir;
 
 import com.google.gson.JsonSyntaxException;
+import com.sun.net.httpserver.HttpServer;
 
 class CachingClassLoaderFactoryTest {
 
@@ -275,6 +282,58 @@ class CachingClassLoaderFactoryTest {
     testClassLoads(cl, classB);
     testClassLoads(cl, classC);
     testClassLoads(cl, classD);
+  }
+
+  @Test
+  public void testManifestRefreshReadTimeout() throws Exception {
+    var conf = new ConfigurationCopy(Map.of(PROP_CACHE_DIR, baseCacheDir.toString(),
+        PROP_ALLOWED_URLS, ".*", PROP_GRACE_PERIOD, "1", PROP_MANIFEST_READ_TIMEOUT, "1000"));
+    var factory = new CachingClassLoaderFactory();
+    factory.init(() -> new ConfigurationImpl(conf));
+
+    byte[] manifest = "{\"monitorIntervalSeconds\":1,\"resources\":[]}".getBytes(UTF_8);
+    var requests = new AtomicInteger();
+    var stalledResponse = new CountDownLatch(1);
+    var nextPoll = new CountDownLatch(1);
+    var releaseResponse = new CountDownLatch(1);
+    var handlers = Executors.newFixedThreadPool(2);
+    var server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
+    server.setExecutor(handlers);
+    server.createContext("/manifest.json", exchange -> {
+      try {
+        int request = requests.incrementAndGet();
+        exchange.sendResponseHeaders(200, manifest.length);
+        var out = exchange.getResponseBody();
+        if (request == 2) {
+          out.write(manifest, 0, 1);
+          out.flush();
+          stalledResponse.countDown();
+          // Keep the response open so the next poll can only happen after a read timeout.
+          releaseResponse.await();
+        } else {
+          if (request == 3) {
+            nextPoll.countDown();
+          }
+          out.write(manifest);
+        }
+      } catch (InterruptedException e) {
+        Thread.currentThread().interrupt();
+      } finally {
+        exchange.close();
+      }
+    });
+    server.start();
+    try {
+      String url = "http://127.0.0.1:" + server.getAddress().getPort() + "/manifest.json";
+      var loader = factory.getClassLoader(url);
+      assertTrue(stalledResponse.await(10, TimeUnit.SECONDS), "Refresh did not start");
+      assertTrue(nextPoll.await(10, TimeUnit.SECONDS), "Refresh did not time out");
+      assertSame(loader, factory.getClassLoader(url));
+    } finally {
+      releaseResponse.countDown();
+      server.stop(0);
+      handlers.shutdownNow();
+    }
   }
 
   @Test
