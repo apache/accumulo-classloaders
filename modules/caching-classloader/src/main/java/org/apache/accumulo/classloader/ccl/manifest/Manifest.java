@@ -44,7 +44,6 @@ import com.google.gson.JsonParser;
 import com.google.gson.TypeAdapter;
 import com.google.gson.reflect.TypeToken;
 import com.google.gson.stream.JsonReader;
-import com.google.gson.stream.JsonToken;
 import com.google.gson.stream.JsonWriter;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -171,39 +170,20 @@ public final class Manifest {
 
     @Override
     public Resource read(JsonReader in) throws IOException {
-      if (in.peek() == JsonToken.NULL) {
-        in.nextNull();
+      JsonElement element = JsonParser.parseReader(in);
+      if (element == null || element.isJsonNull()) {
         return null;
       }
-
-      URL location = null;
-      String algorithm = null;
-      String checksum = null;
-      in.beginObject();
-      while (in.hasNext()) {
-        switch (in.nextName()) {
-          case LOCATION_FIELD:
-            if (in.peek() == JsonToken.NULL) {
-              in.nextNull();
-            } else {
-              try {
-                location = URI.create(in.nextString()).toURL();
-              } catch (MalformedURLException e) {
-                throw new IllegalArgumentException(e);
-              }
-            }
-            break;
-          case ALGORITHM_FIELD:
-            algorithm = in.nextString();
-            break;
-          case CHECKSUM_FIELD:
-            checksum = in.nextString();
-            break;
-          default:
-            in.skipValue();
-        }
+      JsonObject object = element.getAsJsonObject();
+      String locationString = GSON.fromJson(object.get(LOCATION_FIELD), String.class);
+      final URL location;
+      try {
+        location = URI.create(requireNonNull(locationString, "location must be supplied")).toURL();
+      } catch (MalformedURLException e) {
+        throw new IllegalArgumentException(e);
       }
-      in.endObject();
+      String algorithm = GSON.fromJson(object.get(ALGORITHM_FIELD), String.class);
+      String checksum = GSON.fromJson(object.get(CHECKSUM_FIELD), String.class);
       return new Resource(location, algorithm, checksum);
     }
 
